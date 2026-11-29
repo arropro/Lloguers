@@ -11,7 +11,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<script src="/i18n.js?v=14"></script>
+<script src="/i18n.js?v=15"></script>
 <script src="/demo.js?v=2"></script>
 <script src="/shim.js"></script>
 <link rel="stylesheet" href="/lang.css?v=1">
@@ -1846,7 +1846,7 @@ ${t.text.slice(0,8000)}`);
   try{ await db.doc("props/"+p.id).update({inv:I}); if(caddr && caddr!==(c.tenantAddress||"")) await db.doc("contracts/"+c.id).update({tenantAddress:caddr}); }catch{}
   return {I, caddr};
 }
-async function invForm(pid){
+async function invForm(pid, pre){
   const p=propById(pid); if(!p) return; const c=current(pid)[0];
   if(!c){ toast("Aquest pis no té cap empresa amb el lloguer vigent"); return; }
   const P0=p.inv||{};
@@ -1859,9 +1859,12 @@ async function invForm(pid){
   c.tenantAddress=(conById(c.id)||c).tenantAddress||c.tenantAddress;
   const td=today(), first=td.slice(0,8)+"01";
   openSheet("Factura de llum o aigua", `<form class="form" id="f-inv">
-    <div class="seg3" role="radiogroup" aria-label="Tipus"><label><input type="radio" name="kind" value="Luz" checked>💡 Llum</label><label><input type="radio" name="kind" value="AGUA">💧 Aigua</label></div>
-    ${field("Import (€)", amtIn("i-amt","amt","","266,09"))}
-    <div class="row2">${field("Període: des del", `<input type="date" name="from" value="${esc(I.lastTo||first)}" required>`)}${field("fins al", `<input type="date" name="to" value="${esc(td)}" required>`)}</div>
+    ${pre?`<div class="note neutral" style="margin:0">${pre.kind==="AGUA"?"💧 Aigua":"💡 Llum"} · <b class="num">${eur(pre.amt)}</b>${pre.from?` · ${fmtDate(pre.from)} – ${fmtDate(pre.to)}`:""}<br><span class="small muted">Llegit de la factura que acabes d'escanejar.</span></div>`:""}
+    <details class="fold" ${pre?"":"open"} style="${pre?"":"border:0;padding:0"}">${pre?`<summary>Canviar l'import o el període</summary>`:""}
+    <div class="seg3" role="radiogroup" aria-label="Tipus"><label><input type="radio" name="kind" value="Luz" ${!pre||pre.kind!=="AGUA"?"checked":""}>💡 Llum</label><label><input type="radio" name="kind" value="AGUA" ${pre&&pre.kind==="AGUA"?"checked":""}>💧 Aigua</label></div>
+    ${field("Import (€)", amtIn("i-amt","amt",pre?String(pre.amt).replace(".",","):"","266,09"))}
+    <div class="row2">${field("Període: des del", `<input type="date" name="from" value="${esc((pre&&pre.from)||I.lastTo||first)}" required>`)}${field("fins al", `<input type="date" name="to" value="${esc((pre&&pre.to)||td)}" required>`)}</div>
+    </details>
     <div class="row2">${field("Número de factura", `<input name="no" inputmode="numeric" value="${esc(invNextNo(propById(pid)||p))}" placeholder="p. ex. 22" required>`)}${field("Data de la factura", `<input type="date" name="date" value="${td}" required>`)}</div>
     <p class="small muted">Per a: <b>${esc(c.tenantName||"")}</b>${c.cif?` · ${esc(c.cif)}`:""}</p>
     <details class="fold" ${(!c.tenantAddress||!I.emName||!I.emNif||!I.pl2)?"open":""}><summary>Dades de la factura ${(!c.tenantAddress||!I.emName||!I.emNif||!I.pl2)?"(en falta alguna, revisa-les)":"(revisar o canviar)"}</summary>
@@ -1873,9 +1876,10 @@ async function invForm(pid){
       ${field("La teva adreça", `<input name="emAddr" value="${esc(I.emAddr||"")}" placeholder="Carrer…, CP Ciutat">`)}
     </details>
     <div class="actions"><button type="button" class="btn ghost" data-act="closeSheet">Cancel·lar</button><button class="btn primary" id="i-go">Fer la factura</button></div></form>`);
+  if(pre){ const ni=$('#f-inv input[name="no"]'); if(ni) setTimeout(()=>ni.focus(),250); }
   $("#f-inv").addEventListener("submit", async e=>{ e.preventDefault(); const f=e.target, g=n=>String(f.elements[n].value||"").trim();
-    const amt=parseAmt(g("amt")); if(!(amt>0)){ toast("Posa l'import"); return; }
-    if(!g("emName")||!g("emNif")||!g("caddr")||!g("pl2")){ f.querySelector("details").open=true; toast("Omple les dades de la factura"); return; }
+    const amt=parseAmt(g("amt")); if(!(amt>0)){ const fo=f.querySelector("details"); if(fo) fo.open=true; toast("Posa l'import"); return; }
+    if(!g("emName")||!g("emNif")||!g("caddr")||!g("pl2")){ [...f.querySelectorAll("details")].pop().open=true; toast("Omple les dades de la factura"); return; }
     const b=$("#i-go"); b.disabled=true; b.textContent="Fent la factura…";
     const d={kind:f.elements.kind.value, amt, from:g("from"), to:g("to"), no:g("no"), date:g("date"), cname:c.tenantName||"", cif:c.cif||"", caddr:g("caddr"), pl1:g("pl1"), pl2:g("pl2"), emName:g("emName"), emNif:g("emNif"), emAddr:g("emAddr")};
     try{
@@ -2175,7 +2179,7 @@ function dataIssues(){
       if(!allC.some(c=>c.propId===p.id&&(!c.start||c.start<=x.date)&&(!c.end||c.end>=x.date))) return;
       if(inv.some(f=>(f.invKind||"")===k&&f.date>=x.date)) return;
       out.push({k:"warn", chip:"Refacturar", t:`<b>${esc(p.name)}</b><div class="small muted">Factura de ${k==="Llum"?"llum":"aigua"} sense refacturar a l'empresa: ${line(x)}</div>`,
-        act:`<button class="btn sm primary" data-act="chkInv" data-id="${p.id}">Fer la factura</button>${setB("moves",x.id,"noRebill","1","No cal")}`}); }); });
+        act:`<button class="btn sm primary" data-act="chkInv" data-id="${p.id}|${x.id}">Fer la factura</button>${setB("moves",x.id,"noRebill","1","No cal")}`}); }); });
   // 8. Renda sense actualitzar (IPC) en més d'un any
   current().filter(c=>c.tenantType!=="empresa"&&!(c.platform||"").trim()&&!isTotalMode(c)&&c.start&&+c.rent>0).forEach(c=>{
     const ups=(c.rents||[]).filter(x=>x&&x.from).map(x=>x.from).sort(), last=ups.length?ups[ups.length-1]:ymOf(c.start);
@@ -3451,7 +3455,7 @@ Contractes d'empreses (lloguer de temporada a una empresa per als seus treballad
 
 Respon NOMÉS amb JSON:
 {"tipus_document":"factura|rebut|lloguer|escriptura|contracte|actualitzacio|foto|alie|altre","carpeta":"propietat|contractes|subministraments|assegurances|impostos|factures|altres","resum":"3 a 8 paraules en català","data_document":"AAAA-MM-DD" o null,"propietatId":"id" o null,"contracteId":"id" o null,
-"moviment":{"tipus":"despesa|ingres","data":"AAAA-MM-DD","import":número,"iva":número o null,"proveidor":"text","concepte":"text curt","categoria":"categoria exacta","periode":"AAAA-MM" o null,"brut":número o null,"comissio":número o null} o null,"fianca_import":número o null,"terminis":[{"data":"AAAA-MM-DD","import":número}] o null,
+"moviment":{"tipus":"despesa|ingres","data":"AAAA-MM-DD","import":número,"iva":número o null,"proveidor":"text","concepte":"text curt","categoria":"categoria exacta","periode":"AAAA-MM" o null,"periode_des":"AAAA-MM-DD" o null,"periode_fins":"AAAA-MM-DD" o null,"brut":número o null,"comissio":número o null} o null,"fianca_import":número o null,"terminis":[{"data":"AAAA-MM-DD","import":número}] o null,
 "escriptura":{"adreca":"text","refCadastral":"text","preuCompra":número,"dataCompra":"AAAA-MM-DD","superficie":número} o null,
 "contracte":{"inquili":"text","tipus_inquili":"particular|empresa","inici":"AAAA-MM-DD","final_primer_periode":"AAAA-MM-DD","final":"AAAA-MM-DD","renda":número,"fianca":número,"telefon":"text","es_annex":true|false} o null,
 "actualitzacio":{"inquili":"text","des_de":"AAAA-MM","nova_renda":número,"percentatge":número o null,"index":"IPC|IRAV|altre"} o null,
@@ -3460,6 +3464,7 @@ Respon NOMÉS amb JSON:
 A "escriptura", "dataCompra" és la data d'atorgament de la compravenda on compra el propietari actual i "preuCompra" el preu total d'aquesta compravenda; mai les dates o preus de compres anteriors (apartat TÍTULO o nota simple) ni imports d'hipoteques. Omple "hipoteca" només si el document és l'escriptura o les condicions d'un préstec hipotecari. A "hipoteca", primeraQuota/ultimaQuota són la primera i l'última quota d'amortització (no la data de signatura) i "tin" és el nominal (mai el TAE; si n'hi ha, el bonificat).
 ${CONTRACT_RULES}
 Si el document diu que el pagament es fa en diversos terminis o quotes (derrama fraccionada, IBI fraccionat, etc.), posa a "terminis" TOTS els terminis amb la data i l'import que paga aquest pis (inclòs el d'aquest rebut); si no, null.
+A les factures de llum, aigua o gas, posa a "periode_des" i "periode_fins" el període facturat (primer i últim dia de consum).
 Afegeix sempre "adreca_immoble": l'adreça de l'habitatge que surt al document (no la del propietari), o null.
 Afegeix sempre "referencia": el número identificatiu principal del document si n'hi ha (núm. de factura, de pòlissa, de protocol notarial, d'expedient, de rebut…), o null.
 Afegeix sempre "coincidencia": text curt amb la dada concreta del document que el lliga al pis triat (p. ex. "Registre de La Carolina, com a les notes de Pis Bailen"), o null si no n'hi ha.
@@ -3477,7 +3482,7 @@ function normImp(r, x){
     const type=kind==="lloguer"?"ingres":(mv.tipus==="ingres"?"ingres":"despesa");
     move={type, date:isDate(mv.data)?mv.data:(isDate(r.data_document)?r.data_document:fileDate), amount:mv.import==null?0:parseAmt(mv.import), vat:mv.iva==null?"":parseAmt(mv.iva),
       provider:mv.proveidor?String(mv.proveidor):"", concept:mv.concepte?String(mv.concepte):(r.resum?String(r.resum):""),
-      category:CATS[type].includes(mv.categoria)?mv.categoria:(type==="ingres"?"Lloguer":"Altres despeses"), period:typeof mv.periode==="string"&&/^\d{4}-\d{2}$/.test(mv.periode)?mv.periode:"", contractId};
+      category:CATS[type].includes(mv.categoria)?mv.categoria:(type==="ingres"?"Lloguer":"Altres despeses"), period:typeof mv.periode==="string"&&/^\d{4}-\d{2}$/.test(mv.periode)?mv.periode:"", contractId, ...(isDate(mv.periode_des)&&isDate(mv.periode_fins)&&mv.periode_fins>=mv.periode_des?{billFrom:mv.periode_des, billTo:mv.periode_fins}:{})};
     const br=mv.brut==null?0:parseAmt(mv.brut), co=mv.comissio==null?0:parseAmt(mv.comissio);
     if(type==="ingres" && co>0){ const g=br>0?br:Math.round(((move.amount||0)+co)*100)/100; move.amount=g; move.fee=co; move.net=Math.round((g-co)*100)/100; }
   }
@@ -3719,6 +3724,16 @@ async function addInstalments(pid, list, mv){
   if(!n) return;
   try{ await db.doc("props/"+pid).update({fixed:its}); toast(`${n} termini${n>1?"s":""} més apuntat${n>1?"s":""} com a despes${n>1?"es":"a"} prevista${n>1?"s":""}`); }catch{}
 }
+// Després d'escanejar una factura de llum o aigua d'un pis llogat a una empresa: oferir fer-ne la factura a l'empresa.
+function rebillOffer(pid, mv){
+  const p=propById(pid); if(!p||!isEmp(p)||!mv||mv.type!=="despesa"||mv.category!=="Subministraments") return false;
+  const k=utilKindOf(mv); if(!k) return false; const c=current(pid)[0]; if(!c) return false;
+  const pre={kind:k==="Aigua"?"AGUA":"Luz", amt:+mv.amount||0, from:mv.billFrom||"", to:mv.billTo||""};
+  setTimeout(()=>openSheet("Fer la factura a l'empresa?", `<div class="form"><p style="margin:0">És una factura ${k==="Aigua"?"d'aigua":"de llum"} de <b>${esc(p.name)}</b> (<span class="num">${eur(pre.amt)}</span>). Vols que en faci la factura a <b>${esc(c.tenantName||"l'empresa")}</b>?</p>
+    <div class="actions"><button type="button" class="btn ghost" data-act="closeSheet">Ara no</button><button type="button" class="btn primary" id="rb-go">🧾 Sí, fer la factura</button></div></div>`), 400);
+  setTimeout(()=>{ const b=$("#rb-go"); if(b) b.onclick=()=>invForm(pid, pre); }, 500);
+  return true;
+}
 async function impSaveOne(x){
   const r=x.res;
   { const pp=propById(r.propId); if(pp && !pp.address && r.addr && r.kind!=="alie") db.doc("props/"+pp.id).update({address:r.addr}).catch(()=>{}); }
@@ -3728,6 +3743,7 @@ async function impSaveOne(x){
     const {fee, net, ...mv}=r.move;
     const d={...mv, ref:r.ref||"", propId:r.propId, docId:up.id, docMime:up.contentType, source:"importacio", srcKey:x.key, createdAt:Date.now()};
     if(r.instal&&r.instal.length>1) addInstalments(r.propId, r.instal, mv);
+    if(IMP && IMP.items && IMP.items.length===1) rebillOffer(r.propId, mv);
     d.docName=docName(d, up.contentType);
     const con=conById(d.contractId); const per=d.period||ymOf(d.date);
     const near=(m,cat)=>m.propId===d.propId && m.category===cat && (m.period||ymOf(m.date))===per && (!d.contractId||!m.contractId||m.contractId===d.contractId);
@@ -3865,7 +3881,7 @@ async function impSave(auto){
 function impEdit(id){
   const x=IMP.items.find(i=>i.id===+id); if(!x||!x.res||!x.res.move) return;
   const preview=/^image\//.test(x.file.type)?URL.createObjectURL(x.file):null;
-  moveForm({...x.res.move, propId:x.res.propId}, {file:x.file, preview, ai:true, note:x.res.avis||"Revisa les dades i desa.", warn:!!x.res.avis, extra:{srcKey:x.key, source:"importacio"}, onSaved:()=>{ x.status="saved"; if(x.res.instal&&x.res.instal.length>1) addInstalments(x.res.propId, x.res.instal, x.res.move); render(); }});
+  moveForm({...x.res.move, propId:x.res.propId}, {file:x.file, preview, ai:true, note:x.res.avis||"Revisa les dades i desa.", warn:!!x.res.avis, extra:{srcKey:x.key, source:"importacio"}, onSaved:()=>{ x.status="saved"; if(x.res.instal&&x.res.instal.length>1) addInstalments(x.res.propId, x.res.instal, x.res.move); render(); rebillOffer(x.res.propId, x.res.move); }});
 }
 
 /* ================= document viewer ================= */
@@ -3983,7 +3999,7 @@ const ACT = {
   chkSet: async key => { const [coll,id,field,val,back]=key.split("|"); try{ await db.doc(coll+"/"+id).update({[field]: val==="mo"?curMonth():val==="1"?true:val}); if(back&&back.startsWith("nodocs:")) chkNoDocs(back.slice(7)); else chkAgain(); }catch{ toast("No s'ha pogut desar."); } },
 chkGapOk: async key => { const [pid,ns]=key.split("|"), p=propById(pid); if(!p) return; try{ await db.doc("props/"+pid).update({invGapOk:[...new Set([...(p.invGapOk||[]), ...ns.split(",").map(Number)])]}); chkAgain(); }catch{ toast("No s'ha pogut desar."); } },
 chkNoDocs: pid => chkNoDocs(pid),
-chkInv: pid => { ACT.openProp(pid); invForm(pid); },
+chkInv: key => { const [pid,bid]=key.split("|"), b=bid&&S.moves.find(m=>m.id===bid); ACT.openProp(pid); invForm(pid, b?{kind:utilKindOf(b)==="Aigua"?"AGUA":"Luz", amt:+b.amount||0, from:b.billFrom||"", to:b.billTo||""}:null); },
 chkOk: async ids => { try{ for(const id of ids.split(",")) await db.doc("moves/"+id).update({okExtra:true}); chkAgain(); }catch{ toast("No s'ha pogut desar."); } },
   chkFian: key => { const [id,v]=key.split("|"); const x=S.moves.find(m=>m.id===id); if(!x) return; const c=conById(x.contractId); const sug=+v, dep=(c&&+c.deposit>0)?+c.deposit:0;
     openSheet("Separar la fiança", `<div class="form"><p class="muted">${fmtDate(x.date)} · cobrament de ${eur(x.amount)}. Quina part era la fiança?</p><label class="field"><span>Import de la fiança</span><input id="chk-f" type="text" inputmode="decimal" value="${String(sug).replace(".",",")}"></label><p class="small muted">${dep?`Al contracte hi consta una fiança de ${eur(dep)}. `:""}Es restarà del lloguer i quedarà anotada com a fiança, que no compta com a ingrés.</p><div class="actions"><button type="button" class="btn ghost" data-act="checkData">Enrere</button><button type="button" class="btn primary" data-act="chkFianGo" data-id="${id}">Separar</button></div></div>`); },
