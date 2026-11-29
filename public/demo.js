@@ -136,15 +136,4 @@
   }
   function toastDemo(msg) { setTimeout(() => { try { window.toast && window.toast(msg); } catch {} }, 600); }
 
-  // ---------- franja per saber que és una demostració ----------
-  function banner() {
-    if (document.getElementById("demo-band")) return;
-    const b = document.createElement("div"); b.id = "demo-band"; b.setAttribute("data-notr", "");
-    b.innerHTML = `<span>🎭 <b>${(window.LLOGUERS_LANG === "es") ? "Demostración" : "Demostració"}</b><span class="dsub"> · ${(window.LLOGUERS_LANG === "es") ? "datos inventados" : "dades inventades"}</span></span><button type="button">${(window.LLOGUERS_LANG === "es") ? "Salir" : "Sortir"}</button>`;
-    b.querySelector("button").onclick = () => window.setDemo(false);
-    const st = document.createElement("style");
-    st.textContent = "#demo-band{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:10px;background:#F5B841;color:#1a1300;font:600 .8rem/1 system-ui,sans-serif;padding:7px 8px 7px 12px;border-radius:999px;box-shadow:0 6px 18px rgb(0 0 0/.25)}#demo-band{white-space:nowrap}@media (max-width:420px){#demo-band .dsub{display:none}}#demo-band button{font:inherit;border:0;background:#1a1300;color:#F5B841;border-radius:999px;padding:6px 10px;cursor:pointer}@media (min-width:900px){#demo-band{bottom:18px}}";
-    document.head.appendChild(st); document.body.appendChild(b);
-  }
-  if (document.body) banner(); else document.addEventListener("DOMContentLoaded", banner);
 })();
