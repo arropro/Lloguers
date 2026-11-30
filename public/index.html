@@ -3485,6 +3485,8 @@ FACTURES DE LLUM, AIGUA O GAS: hi ha tres dates diferents i no les has de barrej
 · "data" del moviment = la DATA D'EMISSIÓ de la factura ("Fecha de emisión", "Fecha factura", "Data d'emissió"), no la data de càrrec ni la de venciment.
 · "periode_des" i "periode_fins" = el PERÍODE DE CONSUM O FACTURACIÓ ("Periodo de facturación", "Periodo de consumo", "del 01/10/2026 al 31/10/2026", "Lectura anterior / Lectura actual"): primer i últim dia.
 · La data de càrrec al banc ("Fecha de cargo") no es fa servir.
+Les dates poden anar amb guions o amb l'any de dues xifres (04-11-2026, 04-11-26 = 4 de novembre de 2026).
+Compte: a moltes factures d'aigua (EMATSA, Aigües…) «Periodo 2026/05» vol dir el 5è bimestre de facturació, NO el mes de maig: no el facis servir com a període. El període de consum surt a les línies de la factura (p. ex. «CUOTA DE SERVICIO (04-09-2026 - 03-10-2026)» i «(04-10-2026 - 04-11-2026)») o a les lectures («Lectura anterior 03-09-26», «Lectura actual 04-11-26»): agafa des del primer dia fins a l'últim (aquí, del 2026-09-04 al 2026-11-04). Les factures bimestrals cobreixen uns 2 mesos.
 El període sempre és ANTERIOR o igual a la data d'emissió i dura entre uns quants dies i uns 2 o 3 mesos. Si el que llegeixes no compleix això, torna a mirar el document. "periode" (AAAA-MM) = el mes on acaba el període de consum.
 Afegeix sempre "adreca_immoble": l'adreça de l'habitatge que surt al document (no la del propietari), o null.
 Afegeix sempre "referencia": el número identificatiu principal del document si n'hi ha (núm. de factura, de pòlissa, de protocol notarial, d'expedient, de rebut…), o null.
@@ -3511,7 +3513,7 @@ function normImp(r, x){
         const good=cands.find(c=>ok(c[0],c[1],c[2]));
         if(good){ [move.billFrom,move.billTo,move.date]=good; }
         else { delete move.billFrom; delete move.billTo; r.avis=((r.avis?String(r.avis)+" ":"")+"No he pogut llegir bé el període de consum: revisa'l.").slice(0,160); } }
-      if(move.billTo&&!move.period) move.period=ymOf(move.billTo); }
+      if(move.billTo) move.period=ymOf(move.billTo); }
     const br=mv.brut==null?0:parseAmt(mv.brut), co=mv.comissio==null?0:parseAmt(mv.comissio);
     if(type==="ingres" && co>0){ const g=br>0?br:Math.round(((move.amount||0)+co)*100)/100; move.amount=g; move.fee=co; move.net=Math.round((g-co)*100)/100; }
   }
