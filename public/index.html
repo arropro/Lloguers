@@ -11,7 +11,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<script src="/i18n.js?v=16"></script>
+<script src="/i18n.js?v=17"></script>
 <script src="/demo.js?v=2"></script>
 <script src="/shim.js"></script>
 <link rel="stylesheet" href="/lang.css?v=1">
@@ -1873,7 +1873,7 @@ async function invForm(pid, pre){
   c.tenantAddress=(conById(c.id)||c).tenantAddress||c.tenantAddress;
   const td=today(), first=td.slice(0,8)+"01";
   openSheet("Factura de llum o aigua", `<form class="form" id="f-inv">
-    ${pre?`<div class="note neutral" style="margin:0">${pre.kind==="AGUA"?"💧 Aigua":"💡 Llum"} · <b class="num">${eur(pre.amt)}</b>${pre.from?` · ${fmtDate(pre.from)} – ${fmtDate(pre.to)}`:""}<br><span class="small muted">Llegit de la factura que acabes d'escanejar.</span></div>`:""}
+    ${pre?`<div class="note neutral" style="margin:0">${pre.kind==="AGUA"?"💧 Aigua":"💡 Llum"} · <b class="num">${eur(pre.amt)}</b>${pre.from?` · ${fmtDate(pre.from)} – ${fmtDate(pre.to)}`:""}<br><span class="small muted">${pre.billDate?`Factura ${pre.prov?"de "+esc(pre.prov)+" ":""}emesa el ${fmtDate(pre.billDate)}. `:""}${pre.from?"El període és el consum que surt a la factura.":"No he pogut llegir el període: posa'l a «Canviar l'import o el període»."}</span></div>`:""}
     <details class="fold" ${pre?"":"open"} style="${pre?"":"border:0;padding:0"}">${pre?`<summary>Canviar l'import o el període</summary>`:""}
     <div class="seg3" role="radiogroup" aria-label="Tipus"><label><input type="radio" name="kind" value="Luz" ${!pre||pre.kind!=="AGUA"?"checked":""}>💡 Llum</label><label><input type="radio" name="kind" value="AGUA" ${pre&&pre.kind==="AGUA"?"checked":""}>💧 Aigua</label></div>
     ${field("Import (€)", amtIn("i-amt","amt",pre?String(pre.amt).replace(".",","):"","266,09"))}
@@ -3480,7 +3480,12 @@ Respon NOMÉS amb JSON:
 A "escriptura", "dataCompra" és la data d'atorgament de la compravenda on compra el propietari actual i "preuCompra" el preu total d'aquesta compravenda; mai les dates o preus de compres anteriors (apartat TÍTULO o nota simple) ni imports d'hipoteques. Omple "hipoteca" només si el document és l'escriptura o les condicions d'un préstec hipotecari. A "hipoteca", primeraQuota/ultimaQuota són la primera i l'última quota d'amortització (no la data de signatura) i "tin" és el nominal (mai el TAE; si n'hi ha, el bonificat).
 ${CONTRACT_RULES}
 Si el document diu que el pagament es fa en diversos terminis o quotes (derrama fraccionada, IBI fraccionat, etc.), posa a "terminis" TOTS els terminis amb la data i l'import que paga aquest pis (inclòs el d'aquest rebut); si no, null.
-A les factures de llum, aigua o gas, posa a "periode_des" i "periode_fins" el període facturat (primer i últim dia de consum).
+DATES: els documents són d'Espanya i les dates s'escriuen DIA/MES/ANY (05/11/2026 = 5 de novembre de 2026, mai 11 de maig). Converteix-les sempre a AAAA-MM-DD amb aquest ordre. Si el mes surt amb lletres (nov., noviembre, novembre), fes-lo servir.
+FACTURES DE LLUM, AIGUA O GAS: hi ha tres dates diferents i no les has de barrejar:
+· "data" del moviment = la DATA D'EMISSIÓ de la factura ("Fecha de emisión", "Fecha factura", "Data d'emissió"), no la data de càrrec ni la de venciment.
+· "periode_des" i "periode_fins" = el PERÍODE DE CONSUM O FACTURACIÓ ("Periodo de facturación", "Periodo de consumo", "del 01/10/2026 al 31/10/2026", "Lectura anterior / Lectura actual"): primer i últim dia.
+· La data de càrrec al banc ("Fecha de cargo") no es fa servir.
+El període sempre és ANTERIOR o igual a la data d'emissió i dura entre uns quants dies i uns 2 o 3 mesos. Si el que llegeixes no compleix això, torna a mirar el document. "periode" (AAAA-MM) = el mes on acaba el període de consum.
 Afegeix sempre "adreca_immoble": l'adreça de l'habitatge que surt al document (no la del propietari), o null.
 Afegeix sempre "referencia": el número identificatiu principal del document si n'hi ha (núm. de factura, de pòlissa, de protocol notarial, d'expedient, de rebut…), o null.
 Afegeix sempre "coincidencia": text curt amb la dada concreta del document que el lliga al pis triat (p. ex. "Registre de La Carolina, com a les notes de Pis Bailen"), o null si no n'hi ha.
@@ -3499,6 +3504,14 @@ function normImp(r, x){
     move={type, date:isDate(mv.data)?mv.data:(isDate(r.data_document)?r.data_document:fileDate), amount:mv.import==null?0:parseAmt(mv.import), vat:mv.iva==null?"":parseAmt(mv.iva),
       provider:mv.proveidor?String(mv.proveidor):"", concept:mv.concepte?String(mv.concepte):(r.resum?String(r.resum):""),
       category:CATS[type].includes(mv.categoria)?mv.categoria:(type==="ingres"?"Lloguer":"Altres despeses"), period:typeof mv.periode==="string"&&/^\d{4}-\d{2}$/.test(mv.periode)?mv.periode:"", contractId, ...(isDate(mv.periode_des)&&isDate(mv.periode_fins)&&mv.periode_fins>=mv.periode_des?{billFrom:mv.periode_des, billTo:mv.periode_fins}:{})};
+    if(move.billFrom){ const ok=(a,b,d)=>b>=a&&daysBetween(a,b)<=100&&daysBetween(b,d)>=-3&&daysBetween(b,d)<=120;
+      const sw=x=>{ const [y,m,dd]=x.split("-"); return +dd<=12?`${y}-${dd}-${m}`:x; };
+      if(!ok(move.billFrom,move.billTo,move.date)){
+        const cands=[[move.billFrom,move.billTo,move.date],[sw(move.billFrom),sw(move.billTo),move.date],[move.billFrom,move.billTo,sw(move.date)],[sw(move.billFrom),sw(move.billTo),sw(move.date)]].filter(c=>c.every(isDate));
+        const good=cands.find(c=>ok(c[0],c[1],c[2]));
+        if(good){ [move.billFrom,move.billTo,move.date]=good; }
+        else { delete move.billFrom; delete move.billTo; r.avis=((r.avis?String(r.avis)+" ":"")+"No he pogut llegir bé el període de consum: revisa'l.").slice(0,160); } }
+      if(move.billTo&&!move.period) move.period=ymOf(move.billTo); }
     const br=mv.brut==null?0:parseAmt(mv.brut), co=mv.comissio==null?0:parseAmt(mv.comissio);
     if(type==="ingres" && co>0){ const g=br>0?br:Math.round(((move.amount||0)+co)*100)/100; move.amount=g; move.fee=co; move.net=Math.round((g-co)*100)/100; }
   }
@@ -3744,7 +3757,7 @@ async function addInstalments(pid, list, mv){
 function rebillOffer(pid, mv){
   const p=propById(pid); if(!p||!isEmp(p)||!mv||mv.type!=="despesa"||mv.category!=="Subministraments") return false;
   const k=utilKindOf(mv); if(!k) return false; const c=current(pid)[0]; if(!c) return false;
-  const pre={kind:k==="Aigua"?"AGUA":"Luz", amt:+mv.amount||0, from:mv.billFrom||"", to:mv.billTo||""};
+  const pre={kind:k==="Aigua"?"AGUA":"Luz", amt:+mv.amount||0, from:mv.billFrom||"", to:mv.billTo||"", billDate:mv.date||"", prov:mv.provider||""};
   setTimeout(()=>openSheet("Fer la factura a l'empresa?", `<div class="form"><p style="margin:0">És una factura ${k==="Aigua"?"d'aigua":"de llum"} de <b>${esc(p.name)}</b> (<span class="num">${eur(pre.amt)}</span>). Vols que en faci la factura a <b>${esc(c.tenantName||"l'empresa")}</b>?</p>
     <div class="actions"><button type="button" class="btn ghost" data-act="closeSheet">Ara no</button><button type="button" class="btn primary" id="rb-go">🧾 Sí, fer la factura</button></div></div>`), 400);
   setTimeout(()=>{ const b=$("#rb-go"); if(b) b.onclick=()=>invForm(pid, pre); }, 500);
@@ -4015,7 +4028,7 @@ const ACT = {
   chkSet: async key => { const [coll,id,field,val,back]=key.split("|"); try{ await db.doc(coll+"/"+id).update({[field]: val==="mo"?curMonth():val==="1"?true:val}); if(back&&back.startsWith("nodocs:")) chkNoDocs(back.slice(7)); else chkAgain(); }catch{ toast("No s'ha pogut desar."); } },
 chkGapOk: async key => { const [pid,ns]=key.split("|"), p=propById(pid); if(!p) return; try{ await db.doc("props/"+pid).update({invGapOk:[...new Set([...(p.invGapOk||[]), ...ns.split(",").map(Number)])]}); chkAgain(); }catch{ toast("No s'ha pogut desar."); } },
 chkNoDocs: pid => chkNoDocs(pid),
-chkInv: key => { const [pid,bid]=key.split("|"), b=bid&&S.moves.find(m=>m.id===bid); ACT.openProp(pid); invForm(pid, b?{kind:utilKindOf(b)==="Aigua"?"AGUA":"Luz", amt:+b.amount||0, from:b.billFrom||"", to:b.billTo||""}:null); },
+chkInv: key => { const [pid,bid]=key.split("|"), b=bid&&S.moves.find(m=>m.id===bid); ACT.openProp(pid); invForm(pid, b?{kind:utilKindOf(b)==="Aigua"?"AGUA":"Luz", amt:+b.amount||0, from:b.billFrom||"", to:b.billTo||"", billDate:b.date||"", prov:b.provider||""}:null); },
 chkOk: async ids => { try{ for(const id of ids.split(",")) await db.doc("moves/"+id).update({okExtra:true}); chkAgain(); }catch{ toast("No s'ha pogut desar."); } },
   chkFian: key => { const [id,v]=key.split("|"); const x=S.moves.find(m=>m.id===id); if(!x) return; const c=conById(x.contractId); const sug=+v, dep=(c&&+c.deposit>0)?+c.deposit:0;
     openSheet("Separar la fiança", `<div class="form"><p class="muted">${fmtDate(x.date)} · cobrament de ${eur(x.amount)}. Quina part era la fiança?</p><label class="field"><span>Import de la fiança</span><input id="chk-f" type="text" inputmode="decimal" value="${String(sug).replace(".",",")}"></label><p class="small muted">${dep?`Al contracte hi consta una fiança de ${eur(dep)}. `:""}Es restarà del lloguer i quedarà anotada com a fiança, que no compta com a ingrés.</p><div class="actions"><button type="button" class="btn ghost" data-act="checkData">Enrere</button><button type="button" class="btn primary" data-act="chkFianGo" data-id="${id}">Separar</button></div></div>`); },
