@@ -11,7 +11,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<script src="/i18n.js?v=17"></script>
+<script src="/i18n.js?v=18"></script>
 <script src="/demo.js?v=2"></script>
 <script src="/shim.js"></script>
 <link rel="stylesheet" href="/lang.css?v=1">
@@ -1953,12 +1953,20 @@ function invShareOpen(src){
   const label=()=>{ btn.textContent = !(INV_SH.cfg&&INV_SH.cfg.configured) ? "✉️ Connectar el Gmail i enviar" : $("#ish-dt").style.display==="none" ? "✉️ Enviar per correu" : "🕒 Programar l'enviament"; };
   f.querySelectorAll(".ishlang button").forEach(b=>b.onclick=()=>{ INV_SH.lang=b.dataset.l; f.querySelectorAll(".ishlang button").forEach(o=>o.classList.toggle("on",o===b)); f.subj.value=invSubj(x,INV_SH.lang); f.msg.value=invMsg(x,p,INV_SH.lang); });
   f.querySelectorAll(".ishwhen button").forEach(b=>b.onclick=()=>{ f.querySelectorAll(".ishwhen button").forEach(o=>o.classList.toggle("on",o===b)); $("#ish-dt").style.display=b.dataset.w==="later"?"":"none"; label(); });
-  fetch("/api/mail/config",{credentials:"same-origin"}).then(r=>r.json()).then(cfg=>{ INV_SH.cfg=cfg; if(!$("#ish-st")) return;
+  fetch("/api/mail/config",{credentials:"same-origin"}).then(r=>r.json()).then(cfg=>{ INV_SH.cfg=cfg; if(!$("#ish-st")) return; selfCheck(true);
     if(cfg.configured){ st.innerHTML=`S'enviarà des de <b data-notr>${esc(cfg.user)}</b> i quedarà als teus Enviats. <button type="button" class="linkbtn" id="ish-chg">Canviar</button>`; $("#ish-chg").onclick=()=>{ grab(); INV_SH.keep=true; mailSetup(()=>invShareOpen(src)); }; }
     else st.textContent="El primer cop has de connectar el teu Gmail (només un cop)."; label(); }).catch(()=>{});
-  const remember=()=>{ if(INV_SH.cid){ const cc=conById(INV_SH.cid), up={}; if(cc&&INV_SH.to&&cc.email!==INV_SH.to) up.email=INV_SH.to; if(cc&&cc.mailLang!==INV_SH.lang) up.mailLang=INV_SH.lang; if(Object.keys(up).length) db.doc("contracts/"+cc.id).update(up).catch(()=>{}); } };
+  const remember=()=>{ if(INV_SH.cid){ const cc=conById(INV_SH.cid), up={}; const mine=INV_SH.cfg&&INV_SH.cfg.user&&INV_SH.to.toLowerCase().split(/[,;\s]+/).includes(String(INV_SH.cfg.user).toLowerCase()); if(cc&&INV_SH.to&&!mine&&cc.email!==INV_SH.to) up.email=INV_SH.to; if(cc&&cc.mailLang!==INV_SH.lang) up.mailLang=INV_SH.lang; if(Object.keys(up).length) db.doc("contracts/"+cc.id).update(up).catch(()=>{}); } };
+  function selfCheck(clear){ const me=INV_SH.cfg&&INV_SH.cfg.user?String(INV_SH.cfg.user).toLowerCase():""; let w=$("#ish-self");
+    const isMe=!!me&&f.to.value.toLowerCase().split(/[,;\s]+/).includes(me);
+    if(isMe&&clear&&INV_SH.cid){ const cc=conById(INV_SH.cid); if(cc&&String(cc.email||"").toLowerCase()===me){ f.to.value=""; db.doc("contracts/"+cc.id).update({email:""}).catch(()=>{}); } }
+    const still=!!me&&f.to.value.toLowerCase().split(/[,;\s]+/).includes(me);
+    if(still&&!w){ w=document.createElement("p"); w.id="ish-self"; w.className="small"; w.style.cssText="margin:-4px 0 0;color:var(--out);font-weight:600"; w.textContent="⚠️ Aquest és el teu propi correu: la factura t'arribaria a tu, no a l'empresa."; f.to.closest(".field, label").after(w); }
+    if(!still&&w) w.remove(); return still; }
+  f.to.addEventListener("input",()=>selfCheck(false));
   f.onsubmit=async e=>{ e.preventDefault(); grab();
     if(!INV_SH.to){ toast("Escriu el correu de l'empresa."); f.to.focus(); return; }
+    if(selfCheck(false)&&!confirm("Aquest és el teu propi correu. Segur que vols enviar-te la factura a tu mateix?")) return;
     if(!INV_SH.cfg||!INV_SH.cfg.configured){ INV_SH.keep=true; mailSetup(()=>invShareOpen(src)); return; }
     if(INV_SH.when){ const at=new Date(INV_SH.when); if(isNaN(at)||at.getTime()<Date.now()-6e4){ toast("Tria un dia i una hora que encara no hagin passat."); return; }
       if(!x){ toast("No s'ha pogut programar."); return; }
