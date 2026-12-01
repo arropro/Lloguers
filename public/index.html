@@ -11,7 +11,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<script src="/i18n.js?v=19"></script>
+<script src="/i18n.js?v=20"></script>
 <script src="/demo.js?v=2"></script>
 <script src="/shim.js"></script>
 <link rel="stylesheet" href="/lang.css?v=1">
@@ -1295,6 +1295,7 @@ function viewResum(){
   const loose = mm.filter(x=>!x.propId);
 
   const todo=[];
+  noMailCos().forEach(c=>todo.push({k:"warn", chip:"Empresa nova", t:`<b>${esc(propById(c.propId).name)}</b> · Falta el correu de ${esc(c.tenantName||"l'empresa")}<div class="small muted">El necessites per enviar-li les factures de llum i aigua.</div>`, act:`<button class="btn sm primary" data-act="coMailFind" data-id="${c.id}">Buscar-lo als documents</button><button class="btn sm" data-act="coMailSet" data-id="${c.id}">Escriure'l</button>`}));
   { const rb=rebillPending();
     rb.unsent.forEach(u=>todo.push({k:"warn", chip:"Factura", t:`<b>${esc(u.p.name)}</b> · L'has enviada a l'empresa?<div class="small muted">${unsentLine(u)}, feta el ${fmtDate(u.f.date)} i encara sense enviar.</div>`, act:`<button class="btn sm primary" data-act="invSend" data-id="${u.f.id}">Enviar-la</button><button class="btn sm" data-act="invMarkSent" data-id="${u.f.id}">Sí, ja l'he enviada</button>`}));
     rb.bills.forEach(b=>todo.push({k:"warn", chip:"Refacturar", t:`<b>${esc(b.p.name)}</b> · Factura ${b.k==="Llum"?"de llum":"d'aigua"} per passar a l'empresa<div class="small muted">${esc(b.x.provider||b.x.concept||"")} · ${fmtDate(b.x.date)} · <span class="num">${eur(b.x.amount)}</span></div>`, act:`<button class="btn sm primary" data-act="chkInv" data-id="${b.p.id}|${b.x.id}">Fer la factura</button><button class="btn sm" data-act="chkSet" data-id="moves|${b.x.id}|noRebill|1">No cal</button>`})); }
@@ -1371,6 +1372,21 @@ function rebillPending(){
       if(inv.some(f=>(f.invKind||"")===k&&f.date>=x.date)) return; out.bills.push({p, x, k}); });
     inv.filter(f=>!f.sentAt&&!f.mailAt&&isDate(f.date)&&f.date>=dShift(-365)).forEach(f=>out.unsent.push({p, f, c:f.contractId?conById(f.contractId):null})); });
   return out;
+}
+const noMailCos = () => S.contracts.filter(c=>propById(c.propId)&&isEmp(propById(c.propId))&&cStatus(c)==="vigent"&&!(c.email||"").trim()&&!c.noMail);
+function coMailSheet(cid, msg){ const c=conById(cid); if(!c) return;
+  openSheet("Correu de l'empresa", `<form class="form" id="f-com"><p style="margin:0">${msg?esc(msg)+" ":""}On envio les factures de llum i aigua a <b>${esc(c.tenantName||"l'empresa")}</b>?</p>
+    ${field("Correu de l'empresa", `<input name="email" type="email" inputmode="email" autocomplete="email" placeholder="facturas@empresa.com" required data-notr>`)}
+    <div class="actions"><button type="button" class="btn ghost" data-act="coMailNo" data-id="${c.id}">No en té</button><button class="btn primary">Desar</button></div></form>`);
+  $("#f-com").onsubmit=async e=>{ e.preventDefault(); const v=String(new FormData(e.target).get("email")||"").trim().toLowerCase(); if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){ toast("Escriu un correu vàlid."); return; }
+    try{ await db.doc("contracts/"+c.id).update({email:v}); closeSheet(); toast("Correu desat ✓"); }catch{ toast("No s'ha pogut desar."); } };
+}
+async function coMailFind(cid){ const c=conById(cid); if(!c) return;
+  openSheet("Correu de l'empresa", `<div class="chkok"><span class="spin">⏳</span><div><b>Buscant el correu als documents de ${esc(c.tenantName||"l'empresa")}</b><p class="muted">Miro el contracte i les factures de lloguer.</p></div></div>`);
+  let me=""; try{ me=(await (await fetch("/api/mail/config",{credentials:"same-origin"})).json()).user||""; }catch{}
+  const e=await findCompanyEmail(c, me);
+  if(e){ try{ await db.doc("contracts/"+c.id).update({email:e}); }catch{} closeSheet(); toast("Trobat: "+e+" ✓"); }
+  else coMailSheet(cid, "No l'he trobat als documents.");
 }
 const unsentLine = u => `Factura ${esc(u.f.invNo||"")} de ${u.f.invKind==="Aigua"?"l'aigua":"la llum"} (<span class="num">${eur(u.f.amount)}</span>) a ${esc((u.c&&u.c.tenantName)||u.f.provider||"l'empresa")}`;
 const EXTRA_CATS=["Derrama","IBI i taxes","Assegurança","Assegurances","Imprevistos"];
@@ -2220,6 +2236,7 @@ function dataIssues(){
       if(inv.some(f=>(f.invKind||"")===k&&f.date>=x.date)) return;
       out.push({k:"warn", chip:"Refacturar", t:`<b>${esc(p.name)}</b><div class="small muted">Factura ${k==="Llum"?"de llum":"d'aigua"} sense refacturar a l'empresa: ${line(x)}</div>`,
         act:`<button class="btn sm primary" data-act="chkInv" data-id="${p.id}|${x.id}">Fer la factura</button>${setB("moves",x.id,"noRebill","1","No cal")}`}); }); });
+  noMailCos().forEach(c=>out.push({k:"warn", chip:"Correu", t:`<b>${esc(propById(c.propId).name)}</b> · ${cname(c)}<div class="small muted">No tens el correu de l'empresa per enviar-li les factures.</div>`, act:`<button class="btn sm primary" data-act="coMailFind" data-id="${c.id}">Buscar-lo</button><button class="btn sm" data-act="coMailSet" data-id="${c.id}">Escriure'l</button>`}));
   rebillPending().unsent.forEach(u=>out.push({k:"warn", chip:"Sense enviar", t:`<b>${esc(u.p.name)}</b><div class="small muted">${unsentLine(u)}: l'has enviada a l'empresa?</div>`,
     act:`<button class="btn sm primary" data-act="invSend" data-id="${u.f.id}">Enviar-la</button><button class="btn sm" data-act="invMarkSent" data-id="${u.f.id}">Sí, ja l'he enviada</button>`}));
   // 8. Renda sense actualitzar (IPC) en més d'un any
@@ -4067,6 +4084,9 @@ chkOk: async ids => { try{ for(const id of ids.split(",")) await db.doc("moves/"
   invForm: id => invForm(id),
   invSendLast: () => { if(INV_LAST) invShareOpen({docId:INV_LAST.docId, fname:INV_LAST.fname, moveId:INV_LAST.moveId}); },
   ishGo: k => ishGo(k),
+  coMailFind: id => coMailFind(id),
+  coMailSet: id => coMailSheet(id),
+  coMailNo: async id => { try{ await db.doc("contracts/"+id).update({noMail:true}); closeSheet(); toast("D'acord, no t'ho recordaré més."); }catch{ toast("No s'ha pogut desar."); } },
   invMarkSent: async id => { const now=new Date().toISOString(); const inDet=!!document.querySelector('#sheet [aria-label*="detectiu"]'); try{ await db.doc("moves/"+id).update({sentAt:now, sentTo:"", mailAt:null}); if(inDet&&typeof chkAgain==="function") chkAgain(); else closeSheet(); toast("Arxivada a Enviades ✓"); }catch{ toast("No s'ha pogut desar."); } },
   invUnsched: async id => { try{ await db.doc("moves/"+id).update({mailAt:null}); toast("Enviament cancel·lat"); }catch{ toast("No s'ha pogut desar."); } },
   invSend: id => invSendMove(id),
