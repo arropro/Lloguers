@@ -11,7 +11,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<script src="/i18n.js?v=18"></script>
+<script src="/i18n.js?v=19"></script>
 <script src="/demo.js?v=2"></script>
 <script src="/shim.js"></script>
 <link rel="stylesheet" href="/lang.css?v=1">
@@ -1925,6 +1925,22 @@ function invSubj(x, lang){
   const M=lang==="ca"?MONTHS_CA:["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
   return lang==="ca"?`Factura ${aigua?"aigua":"llum"}${per?" "+M[+per[1]-1]+" "+per[2]:""}`:`Factura ${aigua?"agua":"luz"}${per?" "+M[+per[1]-1]+" "+per[2]:""}`;
 }
+// Buscar el correu de l'empresa als documents que ja tens (contracte i factures de lloguer d'aquella empresa).
+async function findCompanyEmail(c, me){
+  const p=propById(c.propId); if(!p) return "";
+  const own=new Set([String(me||"").toLowerCase()]); if(p.inv&&p.inv.emEmail) own.add(String(p.inv.emEmail).toLowerCase());
+  const srcs=[...(c.docs||[]).filter(d=>d.id&&/pdf/.test(d.mime||"pdf")).map(d=>d.id),
+    ...movesOf(p.id).filter(x=>x.contractId===c.id&&x.type==="ingres"&&x.category!==INV_CAT&&x.docId&&/pdf/.test(x.docMime||"pdf")).sort((a,b)=>String(b.date).localeCompare(a.date)).map(x=>x.docId)].slice(0,5);
+  const found=new Map(); let texts="";
+  for(const id of srcs){ try{ const blob=await (await fetch("/_blob/"+id,{credentials:"same-origin"})).blob(); const t=await pdfText(await loadPdf(blob),3);
+    (t.text.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)||[]).forEach(e=>{ e=e.toLowerCase().replace(/\.$/,""); if(!own.has(e)&&!/noreply|no-reply/.test(e)) found.set(e,(found.get(e)||0)+1); });
+    if(texts.length<6000) texts+="\n---\n"+t.text.slice(0,3000); }catch(e){} }
+  const list=[...found.keys()]; if(!list.length) return ""; if(list.length===1) return list[0];
+  try{ const r=await sample.json(`Aquests correus surten als documents del lloguer d'un pis a l'empresa «${c.tenantName||""}»${c.cif?" (CIF "+c.cif+")":""}: ${list.join(", ")}.
+Quin és el correu de l'empresa llogatera (on s'hi enviarien factures)? No triïs el del propietari ni el de la plataforma d'intermediació. Respon NOMÉS amb JSON: {"correu":"..." o null}
+Documents:
+${texts.slice(0,6000)}`); const e=r&&typeof r.correu==="string"?r.correu.trim().toLowerCase():""; return list.includes(e)?e:""; }catch{ return ""; }
+}
 function invShareOpen(src){
   const x=src.moveId?S.moves.find(m=>m.id===src.moveId):null, c=x&&x.contractId?conById(x.contractId):null, p=x?propById(x.propId):null;
   const docId=src.docId||(x&&x.docId)||"", fname=src.fname||(x&&x.docName)||"Factura.pdf";
@@ -1954,6 +1970,8 @@ function invShareOpen(src){
   f.querySelectorAll(".ishlang button").forEach(b=>b.onclick=()=>{ INV_SH.lang=b.dataset.l; f.querySelectorAll(".ishlang button").forEach(o=>o.classList.toggle("on",o===b)); f.subj.value=invSubj(x,INV_SH.lang); f.msg.value=invMsg(x,p,INV_SH.lang); });
   f.querySelectorAll(".ishwhen button").forEach(b=>b.onclick=()=>{ f.querySelectorAll(".ishwhen button").forEach(o=>o.classList.toggle("on",o===b)); $("#ish-dt").style.display=b.dataset.w==="later"?"":"none"; label(); });
   fetch("/api/mail/config",{credentials:"same-origin"}).then(r=>r.json()).then(cfg=>{ INV_SH.cfg=cfg; if(!$("#ish-st")) return; selfCheck(true);
+    if(!f.to.value&&INV_SH.cid&&!INV_SH.looked){ INV_SH.looked=true; const cc=conById(INV_SH.cid); const hint=document.createElement("p"); hint.id="ish-find"; hint.className="small muted"; hint.style.margin="-4px 0 0"; hint.textContent="🔎 Buscant el correu de l'empresa als documents…"; f.to.closest(".field, label").after(hint);
+      findCompanyEmail(cc, cfg.user).then(e=>{ const h=$("#ish-find"); if(!h) return; if(e&&!f.to.value){ f.to.value=e; h.textContent="✓ Trobat als documents de l'empresa. Revisa'l abans d'enviar."; h.style.color="var(--in)"; } else if(!f.to.value){ h.textContent="No l'he trobat als documents: escriu-lo un cop i el recordaré."; } else h.remove(); }); }
     if(cfg.configured){ st.innerHTML=`S'enviarà des de <b data-notr>${esc(cfg.user)}</b> i quedarà als teus Enviats. <button type="button" class="linkbtn" id="ish-chg">Canviar</button>`; $("#ish-chg").onclick=()=>{ grab(); INV_SH.keep=true; mailSetup(()=>invShareOpen(src)); }; }
     else st.textContent="El primer cop has de connectar el teu Gmail (només un cop)."; label(); }).catch(()=>{});
   const remember=()=>{ if(INV_SH.cid){ const cc=conById(INV_SH.cid), up={}; const mine=INV_SH.cfg&&INV_SH.cfg.user&&INV_SH.to.toLowerCase().split(/[,;\s]+/).includes(String(INV_SH.cfg.user).toLowerCase()); if(cc&&INV_SH.to&&!mine&&cc.email!==INV_SH.to) up.email=INV_SH.to; if(cc&&cc.mailLang!==INV_SH.lang) up.mailLang=INV_SH.lang; if(Object.keys(up).length) db.doc("contracts/"+cc.id).update(up).catch(()=>{}); } };
@@ -3481,7 +3499,7 @@ Respon NOMÉS amb JSON:
 {"tipus_document":"factura|rebut|lloguer|escriptura|contracte|actualitzacio|foto|alie|altre","carpeta":"propietat|contractes|subministraments|assegurances|impostos|factures|altres","resum":"3 a 8 paraules en català","data_document":"AAAA-MM-DD" o null,"propietatId":"id" o null,"contracteId":"id" o null,
 "moviment":{"tipus":"despesa|ingres","data":"AAAA-MM-DD","import":número,"iva":número o null,"proveidor":"text","concepte":"text curt","categoria":"categoria exacta","periode":"AAAA-MM" o null,"periode_des":"AAAA-MM-DD" o null,"periode_fins":"AAAA-MM-DD" o null,"brut":número o null,"comissio":número o null} o null,"fianca_import":número o null,"terminis":[{"data":"AAAA-MM-DD","import":número}] o null,
 "escriptura":{"adreca":"text","refCadastral":"text","preuCompra":número,"dataCompra":"AAAA-MM-DD","superficie":número} o null,
-"contracte":{"inquili":"text","tipus_inquili":"particular|empresa","inici":"AAAA-MM-DD","final_primer_periode":"AAAA-MM-DD","final":"AAAA-MM-DD","renda":número,"fianca":número,"telefon":"text","es_annex":true|false} o null,
+"contracte":{"inquili":"text","tipus_inquili":"particular|empresa","correu":"correu electrònic de l'inquilí o de l'empresa (no el del propietari ni el de la plataforma)" o null,"inici":"AAAA-MM-DD","final_primer_periode":"AAAA-MM-DD","final":"AAAA-MM-DD","renda":número,"fianca":número,"telefon":"text","es_annex":true|false} o null,
 "actualitzacio":{"inquili":"text","des_de":"AAAA-MM","nova_renda":número,"percentatge":número o null,"index":"IPC|IRAV|altre"} o null,
 "hipoteca":{"banc":"text","capital":número,"tin":número,"anys":número,"primeraQuota":"AAAA-MM","ultimaQuota":"AAAA-MM","quota":número,"tipus":"Fix|Variable|Mixt"} o null,
 "avis":"text curt" o null}
@@ -3536,7 +3554,7 @@ function normImp(r, x){
   const instal = move && move.type==="despesa" && Array.isArray(r.terminis) ? r.terminis.filter(t=>t&&isDate(t.data)&&+parseAmt(t.import)>0).slice(0,24).map(t=>({date:t.data, amount:parseAmt(t.import)})) : [];
   return { instal, depositAmt, addr: r.adreca_immoble?String(r.adreca_immoble).slice(0,140):"", ref: r.referencia?String(r.referencia).replace(/\s+/g,"").slice(0,60):"", match: r.coincidencia?String(r.coincidencia).slice(0,160):"", kind, folder: mortgage?"hipoteca":folder, propId, contractId, move, mortgage, annex: !!(c&&c.es_annex), title:r.resum?String(r.resum).slice(0,80):KINDS[kind], date:isDate(r.data_document)?r.data_document:"", avis:r.avis?String(r.avis).slice(0,160):"",
     deed: e && {address:e.adreca||"", cadastre:e.refCadastral?String(e.refCadastral).replace(/\s/g,""):"", price:e.preuCompra==null?0:parseAmt(e.preuCompra), purchaseDate:isDate(e.dataCompra)?e.dataCompra:"", surface:e.superficie==null?0:parseAmt(e.superficie)},
-    update, contract: c && {tenantName:c.inquili||"", tenantType:c.tipus_inquili==="empresa"?"empresa":"particular", start:isDate(c.inici)?c.inici:"", firstEnd:isDate(c.final_primer_periode)?c.final_primer_periode:"", end:isDate(c.final)?c.final:(isDate(c.final_primer_periode)?c.final_primer_periode:""), rent:c.renda==null?0:parseAmt(c.renda), deposit:c.fianca==null?0:parseAmt(c.fianca), phone:c.telefon?String(c.telefon):""} };
+    update, contract: c && {tenantName:c.inquili||"", tenantType:c.tipus_inquili==="empresa"?"empresa":"particular", start:isDate(c.inici)?c.inici:"", firstEnd:isDate(c.final_primer_periode)?c.final_primer_periode:"", end:isDate(c.final)?c.final:(isDate(c.final_primer_periode)?c.final_primer_periode:""), rent:c.renda==null?0:parseAmt(c.renda), deposit:c.fianca==null?0:parseAmt(c.fianca), phone:c.telefon?String(c.telefon):"", email:typeof c.correu==="string"&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.correu.trim())?c.correu.trim().toLowerCase():""} };
 }
 async function impAnalyze(x){
   const f=x.file, isPdf=f.type==="application/pdf"||/\.pdf$/i.test(f.name||"");
@@ -3819,7 +3837,7 @@ async function impSaveOne(x){
     if(t){
       doc.label = /pr[oò]rrog/i.test(x.name+" "+(r.title||"")) ? "Pròrroga" : (r.annex || /anex|annex|declara/i.test(x.name)) ? "Annex "+((t.docs||[]).length) : !hasMainDoc(t) ? "Contracte" : "Document "+((t.docs||[]).length);
       const upd={docs:[...(t.docs||[]), doc]};
-      for(const fld of ["tenantName","start","end","firstEnd","rent","deposit","phone","cif","totalStay","bookingRef","people"]) if(k[fld] && !t[fld]) upd[fld]=k[fld];
+      for(const fld of ["tenantName","start","end","firstEnd","rent","deposit","phone","email","cif","totalStay","bookingRef","people"]) if(k[fld] && !t[fld]) upd[fld]=k[fld];
       if(r.confirmed) for(const fld of ["tenantName","start","end","rent","deposit","feePct","cif","totalStay","priceMode"]) if(k[fld]!=null && k[fld]!=="") upd[fld]=k[fld];
       if((k.extras||[]).length && !(t.extras||[]).length) upd.extras=k.extras;
       if(!r.annex && k.end && t.end && k.end>t.end) upd.end=k.end;
@@ -3830,7 +3848,7 @@ async function impSaveOne(x){
     } else {
       doc.label="Contracte";
       const emp=k.tenantType==="empresa"||isEmp(p);
-      await db.collection("contracts").add({propId:p.id, unitLabel:"Pis sencer", tenantType:k.tenantType||(isEmp(p)?"empresa":"particular"), tenantName:k.tenantName||"", people:k.people||"", platform:emp?(k.platform||p.platform||""):"", feePct:emp?(k.feePct!=null&&k.feePct!==""?+k.feePct:(+p.feePct||0)):0, ivaPct:0, retPct:0, phone:k.phone||"", email:"", start:k.start||"", end:k.end||"", firstEnd:k.firstEnd||"", rent:k.rent||0, rents:k.rents||[], deposit:k.deposit||0, incasol:false, notes:"", cif:k.cif||"", totalStay:k.totalStay||0, bookingRef:k.bookingRef||"", priceMode:k.priceMode||"mensual", extras:k.extras||[], adds:[], docs:[doc], createdAt:Date.now()});
+      await db.collection("contracts").add({propId:p.id, unitLabel:"Pis sencer", tenantType:k.tenantType||(isEmp(p)?"empresa":"particular"), tenantName:k.tenantName||"", people:k.people||"", platform:emp?(k.platform||p.platform||""):"", feePct:emp?(k.feePct!=null&&k.feePct!==""?+k.feePct:(+p.feePct||0)):0, ivaPct:0, retPct:0, phone:k.phone||"", email:k.email||"", start:k.start||"", end:k.end||"", firstEnd:k.firstEnd||"", rent:k.rent||0, rents:k.rents||[], deposit:k.deposit||0, incasol:false, notes:"", cif:k.cif||"", totalStay:k.totalStay||0, bookingRef:k.bookingRef||"", priceMode:k.priceMode||"mensual", extras:k.extras||[], adds:[], docs:[doc], createdAt:Date.now()});
     }
     return "contracte";
   }
