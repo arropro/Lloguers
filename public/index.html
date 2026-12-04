@@ -11,7 +11,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<script src="/i18n.js?v=21"></script>
+<script src="/i18n.js?v=22"></script>
 <script src="/demo.js?v=2"></script>
 <script src="/shim.js"></script>
 <link rel="stylesheet" href="/lang.css?v=1">
@@ -177,8 +177,6 @@ table.sum tr.sub td{font-size:.72rem;text-transform:uppercase;letter-spacing:.06
 .pays span{font-size:.75rem;padding:3px 8px;border-radius:6px;font-weight:600}
 .pays .p{background:var(--in-soft);color:var(--in)} .pays .u{background:var(--out-soft);color:var(--out)} .pays .w{background:var(--warn-soft);color:var(--warn)}
 .cdocs{display:flex;gap:8px;flex-wrap:wrap}
-.cfill{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.cfill label.btn{cursor:pointer}
-input.filled{background:#fff8e1!important;border-color:#f5b83d!important}
 .dlink{display:inline-flex;align-items:center;gap:6px;font-size:.85rem;padding:5px 10px;border-radius:8px;background:var(--sunk);text-decoration:none;color:var(--ink)}
 .dlink:hover{background:var(--accent-soft)}
 .dlink svg{width:14px;height:14px;color:var(--muted)}
@@ -2176,7 +2174,7 @@ function contractCard(c, full=true, lean=false){
       ${c.tenantType==="empresa"?`<div><span class="label">Plataforma</span><span>${esc(c.platform||"—")}</span>${+c.feePct?`<span class="small muted">comissió ${String(c.feePct).replace(".",",")}%</span>`:""}</div>`:
         `<div><span class="label">Fiança <button type="button" class="pen" data-act="depositForm" data-id="${c.id}" title="Canviar l'estat de la fiança" aria-label="Canviar l'estat de la fiança">${PENCIL}</button></span><span class="num">${+c.deposit?eur(c.deposit):"—"}</span>${+c.deposit?`<span class="small ${c.depositUnpaid?"neg":c.incasol?"pos":"neg"}">${c.depositUnpaid?"No l'ha pagada":c.incasol?"Dipositada a l'organisme oficial":"Pagada · falta dipositar-la"}</span>`:""}</div>`}
       ${c.people?`<div><span class="label">Persones</span><span>${esc(c.people)}</span></div>`:""}
-      ${c.phone||c.email?`<div><span class="label">Contacte</span><span class="cp"><span class="small selx" style="overflow-wrap:anywhere">${esc([c.phone,c.email].filter(Boolean).join(" · "))}</span>${copyBtn(c.phone)}</span></div>`:""}${c.tenantAddress?`<div><span class="label">Adreça</span><span class="small selx" style="overflow-wrap:anywhere">${esc(c.tenantAddress)}</span></div>`:""}
+      ${c.phone||c.email?`<div><span class="label">Contacte</span><span class="cp"><span class="small selx" style="overflow-wrap:anywhere">${esc([c.phone,c.email].filter(Boolean).join(" · "))}</span>${copyBtn(c.phone)}</span></div>`:""}
     </div>
     ${(c.extras||[]).length?`<div><span class="label">Repercussions a l'empresa</span><ul class="hist" style="margin-top:4px">${c.extras.map(x=>`<li><span>${esc(x.label||"Concepte")} <span class="muted">· ${(x.freq||"mensual")==="mensual"?"cada mes":"un sol cop"}</span></span><span class="num">${eur(+x.amount||0)}</span></li>`).join("")}</ul></div>`:""}
     ${(c.adds||[]).length?`<div><span class="label">Pagaments addicionals</span><ul class="hist" style="margin-top:4px">${c.adds.map(x=>`<li><span>${monthLabel(x.mo)} <span class="muted">· ${esc(x.note||"")}</span></span><span class="num">${eur(+x.amount||0)}</span></li>`).join("")}</ul></div>`:""}
@@ -2771,25 +2769,6 @@ El preu és el total de compravenda en euros. La data és la d'atorgament. Super
   }catch(e){ show((e&&e.code==="nothing"?"No he pogut llegir el fitxer.":aiErr(e&&e.code))+" L'escriptura es desarà igualment.", true); }
 }
 
-const cfFillMsg = t => { const el=$("#cf-fill-st"); if(el){ el.hidden=!t; el.textContent=t||""; } };
-async function cfFill(f, pid, files){
-  if(!sample){ cfFillMsg(aiErr("not_granted")); return; }
-  if(!files.length){ cfFillMsg("No he trobat documents per llegir."); return; }
-  const p=propById(pid), I=(p&&p.inv)||{}; let me=""; try{ me=(await (await fetch("/api/mail/config",{credentials:"same-origin"})).json()).user||""; }catch{}
-  const owner=[I.emName,I.emNif,I.emAddr].filter(Boolean).join(", ");
-  const prompt=`Extreu les dades de contacte de l'INQUILÍ o de l'EMPRESA LLOGATERA. Pot ser un contracte, una factura o una targeta de visita. NO posis les dades del propietari${owner?" ("+owner+")":""}${me?" ni el correu "+me:""}, ni les de la plataforma o intermediària (per exemple Homy Space). Respon NOMÉS amb JSON: {"nom": raó social o nom i cognoms o null, "cif": CIF, NIF o NIE o null, "telefon": telèfon o null, "correu": correu electrònic o null, "adreca": adreça completa (carrer, número, CP i població) o null}`;
-  try{
-    const {r}=await readDocs(files, prompt, x=>x&&x.telefon&&x.correu&&x.adreca&&x.cif, {maxPages:6, maxCalls:3});
-    const own=new Set([String(me).toLowerCase(), String(I.emNif||"").toUpperCase()].filter(Boolean));
-    const map=[["tenantName","nom"],["cif","cif"],["phone","telefon"],["email","correu"],["tenantAddress","adreca"]], done=[];
-    for(const [n,k] of map){ const el=f.elements[n]; let v=r&&r[k]!=null?String(r[k]).trim():""; if(!el||!v||el.value.trim()) continue;
-      if(n==="email"){ v=v.toLowerCase(); if(own.has(v)||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) continue; }
-      if(n==="cif" && own.has(v.toUpperCase())) continue;
-      if(n==="cif" && el.closest("[hidden]")) continue;
-      el.value=v; el.classList.add("filled"); done.push({tenantName:"nom",cif:"CIF",phone:"telèfon",email:"correu",tenantAddress:"adreça"}[n]); }
-    cfFillMsg(done.length?"✓ He omplert: "+done.join(", ")+". Revisa-ho i toca Desar.":"No he trobat res nou per omplir.");
-  }catch(e){ cfFillMsg(e&&e.code&&aiErr(e.code)||"No s'ha pogut llegir. Torna-ho a provar."); }
-}
 let conFiles=[];
 function contractForm(c={}, propId){
   conFiles=[];
@@ -2809,10 +2788,7 @@ function contractForm(c={}, propId){
       <div class="row2">${field("Valor total de l'estada (€, opcional)", amtIn("cf-total","totalStay",c.totalStay||""))}${field("Referència de la reserva", `<input id="cf-ref" name="bookingRef" value="${esc(c.bookingRef||"")}">`)}</div>
       <div class="row2">${field("Plataforma", `<input id="cf-plat" name="platform" value="${esc(c.platform ?? (p&&p.platform) ?? "")}">`)}${field("Comissió (%)", amtIn("cf-fee","feePct",c.feePct ?? (p&&p.feePct) ?? 0))}</div>
     </div>
-    <div class="cfill"><span class="small muted">📇 Omplir el que falta:</span>${c.id&&(docs.length||(c.id&&movesOf(pid).some(x=>x.contractId===c.id&&x.docId&&x.type==="ingres")))?`<button type="button" class="btn sm" id="cf-fdoc">Dels documents</button>`:""}<label class="btn sm" id="cf-fcard"><input type="file" accept="image/*,application/pdf" hidden id="cf-fcard-in">Foto d'una targeta</label></div>
-    <div id="cf-fill-st" class="small muted" hidden></div>
     <div class="row2">${field("Telèfon", `<input id="cf-phone" name="phone" inputmode="tel" value="${esc(c.phone)}">`)}${field("Correu", `<input id="cf-mail" name="email" type="email" value="${esc(c.email)}">`)}</div>
-    ${field("Adreça", `<input id="cf-addr" name="tenantAddress" value="${esc(c.tenantAddress||"")}" placeholder="Carrer, número, CP i població">`)}
     <div class="fsec">Durada</div>
     <div class="row2">${field("Inici", `<input id="cf-start" type="date" name="start" value="${esc(c.start)}">`)}${field("Final (amb pròrrogues)", `<input id="cf-end" type="date" name="end" value="${esc(c.end)}">`)}</div>
     ${field("Fi del primer període (opcional)", `<input id="cf-first" type="date" name="firstEnd" value="${esc(c.firstEnd)}">`)}
@@ -2829,11 +2805,6 @@ function contractForm(c={}, propId){
     ${field("Notes", `<textarea id="cf-notes" name="notes">${esc(c.notes)}</textarea>`)}
     <div class="actions">${c.id?`<button type="button" class="btn ghost grow" data-act="askDelContract" data-id="${c.id}">Esborrar contracte…</button>`:""}<button class="btn primary" id="cf-save">Desar</button></div></form>`);
   const f=$("#f-con"); const keep=[...docs], removed=[];
-  { const b=$("#cf-fdoc"); if(b) b.onclick=async()=>{ const fs=[]; const srcs=[...docs.filter(d=>d.id).map(d=>d.id), ...movesOf(pid).filter(x=>x.contractId===c.id&&x.type==="ingres"&&x.docId).sort((a,b)=>String(b.date).localeCompare(a.date)).map(x=>x.docId)].slice(0,4);
-      cfFillMsg("🔎 Llegint els documents…");
-      for(const id of srcs){ try{ const bl=await (await fetch("/_blob/"+id,{credentials:"same-origin"})).blob(); fs.push(new File([bl], "doc", {type:bl.type||"application/pdf"})); }catch{} }
-      cfFill(f, pid, fs); };
-    $("#cf-fcard-in").onchange=e=>{ const fl=[...e.target.files]; e.target.value=""; if(fl.length){ cfFillMsg("🔎 Llegint la targeta…"); cfFill(f, pid, fl); } }; }
   f.addEventListener("change", e=>{ if(e.target.name==="tenantType"){ const isE=e.target.value==="empresa"; $("#cf-emp").hidden=!isE; $("#cf-inc-w").hidden=isE; ["#cf-mode-w","#cf-ex-w","#cf-ad-w"].forEach(q=>{ const el=$(q); if(el) el.hidden=!isE; }); } });
 
   $("#cf-addrent").onclick=()=>addRentRow({});
@@ -2845,7 +2816,7 @@ function contractForm(c={}, propId){
   f._unlink = i => { const d=docs[i]; const k=keep.indexOf(d); if(k>=0){ keep.splice(k,1); removed.push(d); } const box=$("#cf-docs"); if(box && box.children[i]) box.children[i].hidden=true; };
   f.onsubmit = async e => { e.preventDefault(); const fd=new FormData(f), btn=$("#cf-save");
     const rents=[...document.querySelectorAll("#cf-rents .rrow")].map(r=>({from:r.querySelector("[data-r=from]").value, amount:parseAmt(r.querySelector("[data-r=amount]").value), note:r.querySelector("[data-r=note]").value.trim(), docId:r.dataset.doc||""})).filter(x=>/^\d{4}-\d{2}$/.test(x.from)&&x.amount>0).sort((a,b)=>a.from.localeCompare(b.from));
-    const data={propId:fd.get("propId"), unitLabel:fd.get("unitLabel").trim()||"Pis sencer", tenantType:fd.get("tenantType"), tenantName:fd.get("tenantName").trim(), people:(fd.get("people")||"").trim(), platform:(fd.get("platform")||"").trim(), feePct:parseAmt(fd.get("feePct")), ivaPct:c.ivaPct||0, retPct:c.retPct||0, phone:fd.get("phone").trim(), email:fd.get("email").trim(), tenantAddress:(fd.get("tenantAddress")||"").trim(), start:fd.get("start"), end:fd.get("end"), firstEnd:fd.get("firstEnd")||"", rent:parseAmt(fd.get("rent")), rents, deposit:parseAmt(fd.get("deposit")), incasol:!!fd.get("incasol"), notes:fd.get("notes").trim(), cif:(fd.get("cif")||"").trim(), totalStay:parseAmt(fd.get("totalStay"))||0, bookingRef:(fd.get("bookingRef")||"").trim(), priceMode:fd.get("priceMode")==="total"?"total":"mensual",
+    const data={propId:fd.get("propId"), unitLabel:fd.get("unitLabel").trim()||"Pis sencer", tenantType:fd.get("tenantType"), tenantName:fd.get("tenantName").trim(), people:(fd.get("people")||"").trim(), platform:(fd.get("platform")||"").trim(), feePct:parseAmt(fd.get("feePct")), ivaPct:c.ivaPct||0, retPct:c.retPct||0, phone:fd.get("phone").trim(), email:fd.get("email").trim(), start:fd.get("start"), end:fd.get("end"), firstEnd:fd.get("firstEnd")||"", rent:parseAmt(fd.get("rent")), rents, deposit:parseAmt(fd.get("deposit")), incasol:!!fd.get("incasol"), notes:fd.get("notes").trim(), cif:(fd.get("cif")||"").trim(), totalStay:parseAmt(fd.get("totalStay"))||0, bookingRef:(fd.get("bookingRef")||"").trim(), priceMode:fd.get("priceMode")==="total"?"total":"mensual",
       extras:[...document.querySelectorAll("#cf-extras .exrow")].map(r=>({label:r.querySelector("[data-e=label]").value.trim(), amount:parseAmt(r.querySelector("[data-e=amount]").value), freq:r.querySelector("[data-e=freq]").value})).filter(x=>x.amount>0),
       adds:[...document.querySelectorAll("#cf-adds .adrow")].map(r=>({mo:r.querySelector("[data-a=mo]").value, amount:parseAmt(r.querySelector("[data-a=amount]").value), note:r.querySelector("[data-a=note]").value.trim()})).filter(x=>/^\d{4}-\d{2}$/.test(x.mo)&&x.amount>0)};
     if(data.priceMode==="total" && !data.totalStay) data.totalStay=data.rent;
