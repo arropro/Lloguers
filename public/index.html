@@ -11,7 +11,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<script src="/i18n.js?v=22"></script>
+<script src="/i18n.js?v=23"></script>
 <script src="/demo.js?v=2"></script>
 <script src="/shim.js"></script>
 <link rel="stylesheet" href="/lang.css?v=1">
@@ -801,7 +801,9 @@ svg.spk[data-a]{touch-action:pan-y;cursor:crosshair}
 .invl li > span{flex:1;min-width:0}
 .btn.danger{color:var(--out)}
 .linkbtn.del{text-decoration:none;opacity:.7}
-.istat{display:block;font-size:.74rem;margin-top:2px}.istat.ok{color:var(--in)}.istat.sch{color:var(--accent)}.istat.err{color:var(--out)}.invarch{margin-top:10px}.invarch>summary{font-weight:600;font-size:.9rem}
+li.tgo{cursor:pointer}li.tgo:hover{background:rgba(0,0,0,.025)}.tgo-a{display:inline-block;font-size:.76rem;font-weight:700;color:var(--accent);margin-top:3px}
+.detban{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-radius:18px;padding:13px 14px;margin:0 0 14px;font:inherit;cursor:pointer;color:#fff;background:linear-gradient(120deg,#0B1430,#22389a);box-shadow:0 6px 18px rgba(20,40,120,.25),inset 0 0 0 1.5px rgba(255,184,51,.55)}.detban .dic{font-size:22px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(255,184,51,.18);flex:none}.detban b{display:block;font-size:.98rem}.detban small{display:block;font-size:.8rem;opacity:.8}.detban .dx{margin-left:auto;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;opacity:.7;flex:none}
+.istat{display:block;font-size:.74rem;margin-top:2px}.istat.paid{color:var(--in);font-weight:600}.istat.due{color:#b7791f;font-weight:600}.paidb{white-space:nowrap}.invlast{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.86rem;margin-top:10px;padding:9px 12px;border-radius:12px;background:var(--soft,rgba(0,0,0,.04))}.invdue{font-size:.86rem;margin-top:8px;color:#b7791f}.mtag{display:inline-block;font-size:.68rem;font-weight:700;padding:1px 7px;border-radius:99px;vertical-align:1px;margin-left:4px}.mtag.paid{background:rgba(34,160,90,.14);color:var(--in)}.mtag.due{background:rgba(214,150,40,.16);color:#b7791f}.istat.ok{color:var(--in)}.istat.sch{color:var(--accent)}.istat.err{color:var(--out)}.invarch{margin-top:10px}.invarch>summary{font-weight:600;font-size:.9rem}
 .segb{display:flex;background:var(--sunk);border-radius:12px;padding:3px;gap:3px}.segb button{flex:1;font:inherit;font-size:.85rem;font-weight:600;border:0;background:transparent;color:var(--muted);padding:8px;border-radius:9px;cursor:pointer}.segb button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12)}
 .num.neu{color:var(--muted)}.note.neutral{background:var(--sunk);color:var(--ink);border:1px solid var(--line)}
 .invold{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}.invold .chip{border:0;cursor:pointer}
@@ -1295,6 +1297,7 @@ function viewResum(){
   const loose = mm.filter(x=>!x.propId);
 
   const todo=[];
+  unpaidInv().forEach(x=>todo.push({k:"warn", chip:"Per cobrar", t:`<b>${esc((propById(x.propId)||{}).name||"")}</b> · Fra ${esc(x.invNo||"")} · ${esc(x.invKind||"")} · ${eur(x.amount)}<div class="small muted">L'has enviat fa ${Math.floor((Date.now()-new Date(x.sentAt))/864e5)} dies. Ja te l'han pagat?</div>`, act:`<button class="btn sm primary" data-act="invPaid" data-id="${x.id}">✓ Ja l'he cobrada</button>`}));
   noMailCos().forEach(c=>todo.push({k:"warn", chip:"Empresa nova", t:`<b>${esc(propById(c.propId).name)}</b> · Falta el correu de ${esc(c.tenantName||"l'empresa")}<div class="small muted">El necessites per enviar-li les factures de llum i aigua.</div>`, act:`<button class="btn sm primary" data-act="coMailFind" data-id="${c.id}">Buscar-lo als documents</button><button class="btn sm" data-act="coMailSet" data-id="${c.id}">Escriure'l</button>`}));
   { const rb=rebillPending();
     rb.unsent.forEach(u=>todo.push({k:"warn", chip:"Factura", t:`<b>${esc(u.p.name)}</b> · L'has enviada a l'empresa?<div class="small muted">${unsentLine(u)}, feta el ${fmtDate(u.f.date)} i encara sense enviar.</div>`, act:`<button class="btn sm primary" data-act="invSend" data-id="${u.f.id}">Enviar-la</button><button class="btn sm" data-act="invMarkSent" data-id="${u.f.id}">Sí, ja l'he enviada</button>`}));
@@ -1345,6 +1348,7 @@ function viewResum(){
       <div><span class="label">Despeses i hipoteca</span><span class="num">${eur(sum(mm.filter(x=>x.type==="despesa"&&x.category!=="Comissió plataforma"&&!passThru(x)))+sortedProps().reduce((a,p)=>a+sum(fixedPending(p,m),it=>+it.amount||0),0)+hip)}</span><small>${(()=>{ const fx=sortedProps().reduce((a,p)=>a+sum(fixedPending(p,m),it=>+it.amount||0),0); const ex=sum(mm.filter(x=>x.type==="despesa"&&INVEST.includes(x.category))); const d=sum(mm.filter(x=>x.type==="despesa"&&x.category==="Derrama")); return [hip?`hipoteca ${eur(hip)}`:"sense hipoteca", fx?`previstes ${eur(fx)}`:"", ex?(d===ex?`derrama ${eur(d)}`:`extraordinàries ${eur(ex)}`):""].filter(Boolean).join(" · "); })()}</small></div>
     </div>
   </section>
+  ${detBanner()}
   <section class="panel">
     <div class="panel-h"><h2>Els teus pisos · ${monthName(m)}</h2><span class="small muted">${eur(cobrat)} cobrats de ${eur(expected)}</span></div>
     <div class="fgrid">${rows}${loose.length?`<button type="button" class="fcard loose" data-act="looseMoves"><span class="fbody"><span class="fname">Sense pis</span><span class="small muted">${loose.length} moviment${loose.length>1?"s":""} per assignar</span></span></button>`:""}</div>
@@ -1373,6 +1377,7 @@ function rebillPending(){
     inv.filter(f=>!f.sentAt&&!f.mailAt&&isDate(f.date)&&f.date>=dShift(-365)).forEach(f=>out.unsent.push({p, f, c:f.contractId?conById(f.contractId):null})); });
   return out;
 }
+const unpaidInv = () => S.moves.filter(x=>x.category===INV_CAT&&x.sentAt&&!x.paidAt&&(Date.now()-new Date(x.sentAt))/864e5>=20);
 const noMailCos = () => S.contracts.filter(c=>propById(c.propId)&&isEmp(propById(c.propId))&&cStatus(c)==="vigent"&&!(c.email||"").trim()&&!c.noMail);
 function coMailSheet(cid, msg){ const c=conById(cid); if(!c) return;
   openSheet("Correu de l'empresa", `<form class="form" id="f-com"><p style="margin:0">${msg?esc(msg)+" ":""}On envio les factures de llum i aigua a <b>${esc(c.tenantName||"l'empresa")}</b>?</p>
@@ -1396,7 +1401,16 @@ function extraExpenses(mo){
     movesOf(p.id).filter(x=>x.type==="despesa"&&EXTRA_CATS.includes(x.category)&&(x.period||ymOf(x.date))===mo&&!passThru(x)).forEach(x=>items.push({prop:p.name, name:x.concept||x.category, amount:+x.amount||0, planned:false})); });
   return {items, total:Math.round(items.reduce((a,i)=>a+i.amount,0)*100)/100};
 }
-const todoLi = x => x.fold ? `<li class="tfold"><details class="fold" data-fold="todo-docs"${S.open.has("todo-docs")?" open":""}><summary><span class="chip ${x.k}">${x.chip}</span><div class="t">${x.t}</div>${CHEV}</summary><ul class="todo sub">${x.sub}</ul></details></li>` : `<li><span class="chip ${x.k}">${x.chip}</span><div class="t">${x.t}</div>${x.act}</li>`;
+// On és el problema: el primer moviment, contracte o pis que surt a la pista (als botons o al text).
+function todoTarget(x){
+  if(x.go) return x.go; const txt=(x.act||"")+" "+(x.t||"");
+  const ids=[...txt.matchAll(/data-id="([^"]+)"/g)].flatMap(m=>m[1].split(/[|,]/));
+  for(const id of ids) if(S.moves.some(m=>m.id===id)) return "m|"+id;
+  for(const id of ids) if(S.contracts.some(c=>c.id===id)) return "c|"+id;
+  for(const id of ids) if(S.props.some(p=>p.id===id)) return "p|"+id;
+  const b=(/<b>([^<]+)<\/b>/.exec(x.t||"")||[])[1]; const pr=b&&S.props.find(p=>esc(p.name)===b.trim()); return pr?"p|"+pr.id:"";
+}
+const todoLi = x => x.fold ? `<li class="tfold"><details class="fold" data-fold="todo-docs"${S.open.has("todo-docs")?" open":""}><summary><span class="chip ${x.k}">${x.chip}</span><div class="t">${x.t}</div>${CHEV}</summary><ul class="todo sub">${x.sub}</ul></details></li>` : (()=>{ const g=todoTarget(x); return `<li${g?` class="tgo" data-act="todoGo" data-id="${g}" role="button" title="Anar-hi"`:""}><span class="chip ${x.k}">${x.chip}</span><div class="t">${x.t}${g?`<span class="tgo-a">Anar-hi ›</span>`:""}</div>${x.act||""}</li>`; })();
 
 
 /* Totals amb la mateixa regla a tot arreu: sense fiances ni despeses de compra, amb la hipoteca */
@@ -1825,18 +1839,24 @@ function invNextNo(p){ const nums=invList(p).map(x=>String(x.invNo||"")).filter(
 function invList(p){ return movesOf(p.id).filter(x=>x.category===INV_CAT).sort((a,b)=>String(b.date).localeCompare(a.date)); }
 function invRow(x, arch){
   const st= x.mailAt?`<span class="istat sch">🕒 Programada · ${esc(fmtDT(x.mailAt))}</span>`: x.mailErr?`<span class="istat err">⚠️ No s'ha pogut enviar</span>`: x.sentAt?`<span class="istat ok">✓ Enviada ${esc(fmtDT(x.sentAt))}${x.sentTo?" · "+esc(x.sentTo):""}</span>`:"";
-  return `<li><span><b>Fra ${esc(x.invNo||"")}</b> · ${esc(x.invKind||"")} <span class="muted small">${fmtDate(x.date)}</span>${st}</span><b class="num">${eur(x.amount)}</b>${x.docId?(x.mailAt?`<button type="button" class="linkbtn" data-act="invUnsched" data-id="${x.id}">Cancel·lar</button>`:`<button type="button" class="linkbtn" data-act="invSend" data-id="${x.id}">${arch?"Reenviar":"Enviar"}</button>`):""}${arch?"":`<button type="button" class="linkbtn del" data-act="invDel" data-id="${x.id}" data-confirm="Esborrar?" aria-label="Esborrar la factura ${esc(x.invNo||"")}">🗑</button>`}</li>`;
+  const pay = x.paidAt?`<span class="istat paid">💶 Cobrada ${esc(fmtDate(x.paidAt))}</span>`:(x.sentAt?`<span class="istat due">Pendent de cobrar</span>`:"");
+  return `<li><span><b>Fra ${esc(x.invNo||"")}</b> · ${esc(x.invKind||"")} <span class="muted small">${fmtDate(x.date)}</span>${st}${pay}</span><b class="num">${eur(x.amount)}</b>${x.sentAt&&!x.paidAt?`<button type="button" class="btn sm paidb" data-act="invPaid" data-id="${x.id}">✓ Cobrada</button>`:""}${x.paidAt?`<button type="button" class="linkbtn" data-act="invUnpaid" data-id="${x.id}">Desfer</button>`:""}${x.docId?(x.mailAt?`<button type="button" class="linkbtn" data-act="invUnsched" data-id="${x.id}">Cancel·lar</button>`:`<button type="button" class="linkbtn" data-act="invSend" data-id="${x.id}">${arch?"Reenviar":"Enviar"}</button>`):""}${arch?"":`<button type="button" class="linkbtn del" data-act="invDel" data-id="${x.id}" data-confirm="Esborrar?" aria-label="Esborrar la factura ${esc(x.invNo||"")}">🗑</button>`}</li>`;
 }
 function invPanel(p){
-  const all=invList(p), pend=all.filter(x=>!x.sentAt);
+  const all=invList(p);
   const curIds=new Set(current(p.id).map(c=>c.id)), isCur=x=>!x.contractId||curIds.has(x.contractId)||!conById(x.contractId);
-  const sent=all.filter(x=>x.sentAt&&isCur(x)), old={};
-  all.filter(x=>x.sentAt&&!isCur(x)).forEach(x=>{ (old[x.contractId]=old[x.contractId]||[]).push(x); });
+  const pend=all.filter(x=>!x.sentAt||(!x.paidAt&&isCur(x)));
+  const sent=all.filter(x=>x.sentAt&&x.paidAt&&isCur(x)), old={};
+  const last=all.filter(x=>/^\d+$/.test(String(x.invNo||""))).sort((a,b)=>Number(b.invNo)-Number(a.invNo))[0];
+  const due=sum(all.filter(x=>x.sentAt&&!x.paidAt));
+  all.filter(x=>x.sentAt&&x.paidAt&&!isCur(x)).forEach(x=>{ (old[x.contractId]=old[x.contractId]||[]).push(x); });
   const oldL=Object.entries(old).map(([cid,l])=>({c:conById(cid), n:l.length})).sort((a,b)=>String(b.c.end||"").localeCompare(String(a.c.end||"")));
   return `<section class="panel"><div class="panel-h"><h2>Factures de llum i aigua</h2></div>
     <button type="button" class="btn primary" data-act="invForm" data-id="${p.id}" style="width:100%;justify-content:center;padding:13px">🧾 Fer factura de llum o aigua</button>
+    ${last?`<div class="invlast"><span>Última: <b>Fra ${esc(last.invNo)}</b> <span class="muted">· ${esc(last.invKind||"")} · ${fmtDate(last.date)}</span></span><span>La propera: <b>${esc(invNextNo(p))}</b></span></div>`:""}
+    ${due?`<div class="invdue">💶 Per cobrar: <b>${eur(due)}</b></div>`:""}
     ${pend.length?`<ul class="invl">${pend.map(x=>invRow(x,false)).join("")}</ul>`:""}
-    ${sent.length?`<details class="fold invarch" data-fold="inv-${p.id}"${S.open.has("inv-"+p.id)?" open":""}><summary><span>Enviades <span class="muted">(${sent.length})</span></span>${CHEV}</summary><ul class="invl">${sent.map(x=>invRow(x,true)).join("")}</ul></details>`:""}
+    ${sent.length?`<details class="fold invarch" data-fold="inv-${p.id}"${S.open.has("inv-"+p.id)?" open":""}><summary><span>Cobrades <span class="muted">(${sent.length})</span></span>${CHEV}</summary><ul class="invl">${sent.map(x=>invRow(x,true)).join("")}</ul></details>`:""}
     ${oldL.length?`<div class="invold"><span class="small muted">Empreses anteriors:</span>${oldL.map(o=>`<button type="button" class="chip" data-act="showContract" data-id="${o.c.id}">${esc((String(o.c.tenantName||"Empresa").replace(/,?\s*(S\.?L\.?U?\.?|S\.?A\.?U?\.?)\s*$/i,"").trim()).slice(0,26))} · ${o.n} factur${o.n>1?"es":"a"}</button>`).join("")}</div>`:""}
     ${!all.length?`<p class="small muted" style="margin-top:8px">Les factures que facis es guarden aquí i als documents del pis.</p>`:""}
   </section>`;
@@ -2236,6 +2256,7 @@ function dataIssues(){
       if(inv.some(f=>(f.invKind||"")===k&&f.date>=x.date)) return;
       out.push({k:"warn", chip:"Refacturar", t:`<b>${esc(p.name)}</b><div class="small muted">Factura ${k==="Llum"?"de llum":"d'aigua"} sense refacturar a l'empresa: ${line(x)}</div>`,
         act:`<button class="btn sm primary" data-act="chkInv" data-id="${p.id}|${x.id}">Fer la factura</button>${setB("moves",x.id,"noRebill","1","No cal")}`}); }); });
+  unpaidInv().forEach(x=>out.push({k:"warn", chip:"Per cobrar", t:`<b>${esc((propById(x.propId)||{}).name||"")}</b> · Fra ${esc(x.invNo||"")} · ${eur(x.amount)}<div class="small muted">Enviada fa ${Math.floor((Date.now()-new Date(x.sentAt))/864e5)} dies i encara no l'has marcat com a cobrada.</div>`, act:`<button class="btn sm primary" data-act="invPaid" data-id="${x.id}">✓ Cobrada</button>`}));
   noMailCos().forEach(c=>out.push({k:"warn", chip:"Correu", t:`<b>${esc(propById(c.propId).name)}</b> · ${cname(c)}<div class="small muted">No tens el correu de l'empresa per enviar-li les factures.</div>`, act:`<button class="btn sm primary" data-act="coMailFind" data-id="${c.id}">Buscar-lo</button><button class="btn sm" data-act="coMailSet" data-id="${c.id}">Escriure'l</button>`}));
   rebillPending().unsent.forEach(u=>out.push({k:"warn", chip:"Sense enviar", t:`<b>${esc(u.p.name)}</b><div class="small muted">${unsentLine(u)}: l'has enviada a l'empresa?</div>`,
     act:`<button class="btn sm primary" data-act="invSend" data-id="${u.f.id}">Enviar-la</button><button class="btn sm" data-act="invMarkSent" data-id="${u.f.id}">Sí, ja l'he enviada</button>`}));
@@ -2294,6 +2315,12 @@ function chkNoDocs(pid){
   openSheet("Despeses sense factura", `<p class="muted">${esc(p.name)}: obre cada despesa i escaneja-hi la factura. Si no en tens, marca-la i no et tornaré a avisar.</p>
     <ul class="todo">${nd.map(x=>`<li><span class="chip warn">${esc(x.category||"Despesa")}</span><div class="t"><b>${esc(x.concept||x.provider||x.category||"")}</b><div class="small muted">${fmtDate(x.date)} · <span class="num">${eur(x.amount)}</span></div></div><div class="act"><button class="btn sm primary" data-act="editMove" data-id="${x.id}">Afegir la factura</button><button class="btn sm" data-act="chkSet" data-id="moves|${x.id}|noDocOk|1|nodocs:${pid}">No en tinc</button></div></li>`).join("")}</ul>
     <div class="actions"><button type="button" class="btn" data-act="checkData">Enrere</button></div>`);
+}
+// El detectiu investiga sol cada cop que entres: mentre hi hagi pistes per arreglar, surt l'avís a dalt del Resum.
+let detHidden=false;
+function detBanner(){
+  if(detHidden) return ""; const n=dataIssues().length; if(!n) return "";
+  return `<button type="button" class="detban" data-act="checkData"><span class="dic">🔍</span><span><b>El detectiu té ${n} ${n>1?"pistes":"pista"} per arreglar</b><small>Toca per veure-${n>1?"les":"la"}</small></span><span class="dx" data-act="detHide" role="button" aria-label="Amagar">✕</span></button>`;
 }
 function checkData(){
   const iss=dataIssues();
@@ -2408,7 +2435,7 @@ function ledger(list, showProp=true){
     return `<li class="mgrp"><details class="fold mfold" data-fold="${fk}"${op?" open":""}><summary class="mh"><b>${monthName(k)} ${k.slice(0,4)}</b><span class="mcount">${g.length} moviment${g.length>1?"s":""}</span><span class="mtot">${i?`<span class="pos">+${eur(i)}</span>`:""}${i&&o?" · ":""}${o?`<span class="neg">−${eur(o)}</span>`:""}</span>${CHEV}</summary><ul class="ledger">` + g.map(x=>{ const p=propById(x.propId), c=conById(x.contractId);
       return `<li class="row" data-act="editMove" data-id="${x.id}">
         <span class="d">${fmtDate(x.date,false)}</span>
-        <div class="c"><b>${esc(x.concept||x.provider||x.category)}</b><span>${esc([x.provider&&x.concept?x.provider:"", showProp?(p?p.name:"Sense pis"):"", c?shortName(c.tenantName):""].filter(Boolean).join(" · "))}</span></div>
+        <div class="c"><b>${x.category===INV_CAT&&x.invNo&&!String(x.concept||"").includes(x.invNo)?"Fra "+esc(x.invNo)+" · ":""}${esc(x.concept||x.provider||x.category)}${x.category===INV_CAT?(x.paidAt?` <span class="mtag paid">Cobrada</span>`:x.sentAt?` <span class="mtag due">Per cobrar</span>`:""):""}</b><span>${esc([x.provider&&x.concept?x.provider:"", showProp?(p?p.name:"Sense pis"):"", c?shortName(c.tenantName):""].filter(Boolean).join(" · "))}</span></div>
         <div class="a">${passThru(x)?`<span class="num neu" title="No compta ni com a ingrés ni com a despesa">↔︎ ${eur(x.amount)}</span>`:`<span class="num ${x.type==="ingres"?"pos":"neg"}">${x.type==="ingres"?"+":"−"}${eur(x.amount)}</span>`}
           <span style="display:flex;gap:6px;align-items:center">${!x.propId?`<span class="chip warn">Sense pis</span>`:""}<span class="chip">${esc(x.category||"")}</span>${x.docId?`<button type="button" class="chip acc" style="border:0;cursor:pointer" data-doc="${esc(x.docId)}" data-mime="${esc(x.docMime||"")}" data-name="${esc(x.docName||x.concept||"")}">Doc</button>`:""}</span></div>
       </li>`; }).join("") + `</ul></details></li>`; }).join("")}</ul>`;
@@ -4084,6 +4111,10 @@ chkOk: async ids => { try{ for(const id of ids.split(",")) await db.doc("moves/"
   invForm: id => invForm(id),
   invSendLast: () => { if(INV_LAST) invShareOpen({docId:INV_LAST.docId, fname:INV_LAST.fname, moveId:INV_LAST.moveId}); },
   ishGo: k => ishGo(k),
+  invPaid: async id => { try{ await db.doc("moves/"+id).update({paidAt:today()}); toast("Marcada com a cobrada 💶"); }catch{ toast("No s'ha pogut desar."); } },
+  invUnpaid: async id => { try{ await db.doc("moves/"+id).update({paidAt:""}); toast("Tornada a pendent de cobrar"); }catch{ toast("No s'ha pogut desar."); } },
+  detHide: () => { detHidden=true; render(); },
+  todoGo: v => { const [k,id]=v.split("|"); closeSheet(); if(k==="m") ACT.editMove(id); else if(k==="c") showContract(id); else if(k==="p") ACT.openProp(id); },
   coMailFind: id => coMailFind(id),
   coMailSet: id => coMailSheet(id),
   coMailNo: async id => { try{ await db.doc("contracts/"+id).update({noMail:true}); closeSheet(); toast("D'acord, no t'ho recordaré més."); }catch{ toast("No s'ha pogut desar."); } },
