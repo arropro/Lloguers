@@ -11,7 +11,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<script src="/i18n.js?v=23"></script>
+<script src="/i18n.js?v=24"></script>
 <script src="/demo.js?v=2"></script>
 <script src="/shim.js"></script>
 <link rel="stylesheet" href="/lang.css?v=1">
@@ -797,8 +797,8 @@ svg.spk[data-a]{touch-action:pan-y;cursor:crosshair}
 .funpay{font:inherit;font-size:.72rem;font-weight:600;cursor:pointer;border:1px solid var(--line);border-radius:999px;padding:3px 9px;background:transparent;color:var(--muted)}
 .funpay:hover{color:var(--ink);border-color:var(--muted)}
 .invl{list-style:none;margin:12px 0 0;padding:0}
-.invl li{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line)}
-.invl li > span{flex:1;min-width:0}
+.invl li{display:block;padding:10px 2px;border-bottom:1px solid var(--line)}.invl .invr{display:flex;align-items:center;gap:10px}.invl .iacts{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 14px;margin-top:6px}.invl .iacts:empty{display:none}
+.invl .invr > span{flex:1;min-width:0}
 .btn.danger{color:var(--out)}
 .linkbtn.del{text-decoration:none;opacity:.7}
 li.tgo{cursor:pointer}li.tgo:hover{background:rgba(0,0,0,.025)}.tgo-a{display:inline-block;font-size:.76rem;font-weight:700;color:var(--accent);margin-top:3px}
@@ -1840,7 +1840,13 @@ function invList(p){ return movesOf(p.id).filter(x=>x.category===INV_CAT).sort((
 function invRow(x, arch){
   const st= x.mailAt?`<span class="istat sch">🕒 Programada · ${esc(fmtDT(x.mailAt))}</span>`: x.mailErr?`<span class="istat err">⚠️ No s'ha pogut enviar</span>`: x.sentAt?`<span class="istat ok">✓ Enviada ${esc(fmtDT(x.sentAt))}${x.sentTo?" · "+esc(x.sentTo):""}</span>`:"";
   const pay = x.paidAt?`<span class="istat paid">💶 Cobrada ${esc(fmtDate(x.paidAt))}</span>`:(x.sentAt?`<span class="istat due">Pendent de cobrar</span>`:"");
-  return `<li><span><b>Fra ${esc(x.invNo||"")}</b> · ${esc(x.invKind||"")} <span class="muted small">${fmtDate(x.date)}</span>${st}${pay}</span><b class="num">${eur(x.amount)}</b>${x.sentAt&&!x.paidAt?`<button type="button" class="btn sm paidb" data-act="invPaid" data-id="${x.id}">✓ Cobrada</button>`:""}${x.paidAt?`<button type="button" class="linkbtn" data-act="invUnpaid" data-id="${x.id}">Desfer</button>`:""}${x.docId?(x.mailAt?`<button type="button" class="linkbtn" data-act="invUnsched" data-id="${x.id}">Cancel·lar</button>`:`<button type="button" class="linkbtn" data-act="invSend" data-id="${x.id}">${arch?"Reenviar":"Enviar"}</button>`):""}${arch?"":`<button type="button" class="linkbtn del" data-act="invDel" data-id="${x.id}" data-confirm="Esborrar?" aria-label="Esborrar la factura ${esc(x.invNo||"")}">🗑</button>`}</li>`;
+  const B=(act,txt,cls="linkbtn",extra="")=>`<button type="button" class="${cls}" data-act="${act}" data-id="${x.id}"${extra}>${txt}</button>`;
+  const acts = !x.sentAt
+      ? (x.docId?(x.mailAt?B("invUnsched","Cancel·lar"):B("invSend","Enviar")):"")+B("invDel","🗑","linkbtn del",` data-confirm="Esborrar?" aria-label="Esborrar la factura ${esc(x.invNo||"")}"`)
+    : !x.paidAt
+      ? B("invPaid","✓ Cobrada","btn sm paidb")+(x.docId?B("invSend","Reenviar"):"")+B("invUnsent","↩︎ Desfer enviada")
+      : B("invUnpaid","↩︎ Desfer cobrada")+(x.docId?B("invSend","Reenviar"):"");
+  return `<li><div class="invr"><span><b>Fra ${esc(x.invNo||"")}</b> · ${esc(x.invKind||"")} <span class="muted small">${fmtDate(x.date)}</span>${st}${pay}</span><b class="num">${eur(x.amount)}</b></div><div class="iacts">${acts}</div></li>`;
 }
 function invPanel(p){
   const all=invList(p);
@@ -2329,6 +2335,7 @@ function checkData(){
     : `<div class="chkok"><span>✓</span><div><b>Cas tancat: tot quadra</b><p class="muted">He investigat els cobraments, les despeses, els contractes, les fiances, les factures i les hipoteques i no he trobat ni una pista.</p></div></div>`);
 }
 const chkAgain = () => { if(document.querySelector("#sheet")) checkData(); };
+const detAgain = () => { if(document.querySelector('#sheet [aria-label*="detecti"]')) checkData(); };
 // Llegeix les factures d'un mes amb Claude i explica d'on surt la diferència amb la renda.
 async function chkRead(ids){
   const ms=ids.split(",").map(id=>S.moves.find(m=>m.id===id)).filter(Boolean); if(!ms.length) return;
@@ -4111,14 +4118,15 @@ chkOk: async ids => { try{ for(const id of ids.split(",")) await db.doc("moves/"
   invForm: id => invForm(id),
   invSendLast: () => { if(INV_LAST) invShareOpen({docId:INV_LAST.docId, fname:INV_LAST.fname, moveId:INV_LAST.moveId}); },
   ishGo: k => ishGo(k),
-  invPaid: async id => { try{ await db.doc("moves/"+id).update({paidAt:today()}); toast("Marcada com a cobrada 💶"); }catch{ toast("No s'ha pogut desar."); } },
-  invUnpaid: async id => { try{ await db.doc("moves/"+id).update({paidAt:""}); toast("Tornada a pendent de cobrar"); }catch{ toast("No s'ha pogut desar."); } },
+  invPaid: async id => { try{ await db.doc("moves/"+id).update({paidAt:today()}); detAgain(); toastUndo("Marcada com a cobrada 💶", async()=>{ await db.doc("moves/"+id).update({paidAt:""}); detAgain(); }); }catch{ toast("No s'ha pogut desar."); } },
+  invUnpaid: async id => { try{ await db.doc("moves/"+id).update({paidAt:""}); detAgain(); toastUndo("Tornada a pendent de cobrar", async()=>{ await db.doc("moves/"+id).update({paidAt:today()}); detAgain(); }); }catch{ toast("No s'ha pogut desar."); } },
+  invUnsent: async id => { const x=S.moves.find(m=>m.id===id); if(!x) return; const prev={sentAt:x.sentAt, sentTo:x.sentTo||""}; try{ await db.doc("moves/"+id).update({sentAt:null, sentTo:""}); detAgain(); toastUndo("Tornada a pendent d'enviar", async()=>{ await db.doc("moves/"+id).update(prev); detAgain(); }); }catch{ toast("No s'ha pogut desar."); } },
   detHide: () => { detHidden=true; render(); },
   todoGo: v => { const [k,id]=v.split("|"); closeSheet(); if(k==="m") ACT.editMove(id); else if(k==="c") showContract(id); else if(k==="p") ACT.openProp(id); },
   coMailFind: id => coMailFind(id),
   coMailSet: id => coMailSheet(id),
   coMailNo: async id => { try{ await db.doc("contracts/"+id).update({noMail:true}); closeSheet(); toast("D'acord, no t'ho recordaré més."); }catch{ toast("No s'ha pogut desar."); } },
-  invMarkSent: async id => { const now=new Date().toISOString(); const inDet=!!document.querySelector('#sheet [aria-label*="detectiu"]'); try{ await db.doc("moves/"+id).update({sentAt:now, sentTo:"", mailAt:null}); if(inDet&&typeof chkAgain==="function") chkAgain(); else closeSheet(); toast("Arxivada a Enviades ✓"); }catch{ toast("No s'ha pogut desar."); } },
+  invMarkSent: async id => { const now=new Date().toISOString(); const inDet=!!document.querySelector('#sheet [aria-label*="detecti"]'); try{ await db.doc("moves/"+id).update({sentAt:now, sentTo:"", mailAt:null}); if(inDet&&typeof chkAgain==="function") chkAgain(); else closeSheet(); toastUndo("Marcada com a enviada ✓", async()=>{ await db.doc("moves/"+id).update({sentAt:null}); chkAgain(); }); }catch{ toast("No s'ha pogut desar."); } },
   invUnsched: async id => { try{ await db.doc("moves/"+id).update({mailAt:null}); toast("Enviament cancel·lat"); }catch{ toast("No s'ha pogut desar."); } },
   invSend: id => invSendMove(id),
   invDel: async id => { const x=S.moves.find(m=>m.id===id); if(!x) return; const p=propById(x.propId);
