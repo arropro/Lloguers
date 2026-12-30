@@ -11,7 +11,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<script src="/i18n.js?v=24"></script>
+<script src="/i18n.js?v=25"></script>
 <script src="/demo.js?v=2"></script>
 <script src="/shim.js"></script>
 <link rel="stylesheet" href="/lang.css?v=1">
@@ -802,6 +802,7 @@ svg.spk[data-a]{touch-action:pan-y;cursor:crosshair}
 .btn.danger{color:var(--out)}
 .linkbtn.del{text-decoration:none;opacity:.7}
 li.tgo{cursor:pointer}li.tgo:hover{background:rgba(0,0,0,.025)}.tgo-a{display:inline-block;font-size:.76rem;font-weight:700;color:var(--accent);margin-top:3px}
+.invst{border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:8px}.invst .iacts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}.invst .iacts:empty{display:none}
 .detban{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-radius:18px;padding:13px 14px;margin:0 0 14px;font:inherit;cursor:pointer;color:#fff;background:linear-gradient(120deg,#0B1430,#22389a);box-shadow:0 6px 18px rgba(20,40,120,.25),inset 0 0 0 1.5px rgba(255,184,51,.55)}.detban .dic{font-size:22px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(255,184,51,.18);flex:none}.detban b{display:block;font-size:.98rem}.detban small{display:block;font-size:.8rem;opacity:.8}.detban .dx{margin-left:auto;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;opacity:.7;flex:none}
 .istat{display:block;font-size:.74rem;margin-top:2px}.istat.paid{color:var(--in);font-weight:600}.istat.due{color:#b7791f;font-weight:600}.paidb{white-space:nowrap}.invlast{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.86rem;margin-top:10px;padding:9px 12px;border-radius:12px;background:var(--soft,rgba(0,0,0,.04))}.invdue{font-size:.86rem;margin-top:8px;color:#b7791f}.mtag{display:inline-block;font-size:.68rem;font-weight:700;padding:1px 7px;border-radius:99px;vertical-align:1px;margin-left:4px}.mtag.paid{background:rgba(34,160,90,.14);color:var(--in)}.mtag.due{background:rgba(214,150,40,.16);color:#b7791f}.istat.ok{color:var(--in)}.istat.sch{color:var(--accent)}.istat.err{color:var(--out)}.invarch{margin-top:10px}.invarch>summary{font-weight:600;font-size:.9rem}
 .segb{display:flex;background:var(--sunk);border-radius:12px;padding:3px;gap:3px}.segb button{flex:1;font:inherit;font-size:.85rem;font-weight:600;border:0;background:transparent;color:var(--muted);padding:8px;border-radius:9px;cursor:pointer}.segb button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12)}
@@ -1837,15 +1838,19 @@ const eurInv = v => (Math.round(v*100)/100).toLocaleString("es-ES",{minimumFract
 // Número de la factura següent: el més alt que ja tens + 1 (si n'esborres l'última, el número torna a quedar lliure).
 function invNextNo(p){ const nums=invList(p).map(x=>String(x.invNo||"")).filter(n=>/^\d+$/.test(n)).map(Number); return nums.length?String(Math.max(...nums)+1):String((p.inv&&p.inv.next)||""); }
 function invList(p){ return movesOf(p.id).filter(x=>x.category===INV_CAT).sort((a,b)=>String(b.date).localeCompare(a.date)); }
-function invRow(x, arch){
-  const st= x.mailAt?`<span class="istat sch">🕒 Programada · ${esc(fmtDT(x.mailAt))}</span>`: x.mailErr?`<span class="istat err">⚠️ No s'ha pogut enviar</span>`: x.sentAt?`<span class="istat ok">✓ Enviada ${esc(fmtDT(x.sentAt))}${x.sentTo?" · "+esc(x.sentTo):""}</span>`:"";
-  const pay = x.paidAt?`<span class="istat paid">💶 Cobrada ${esc(fmtDate(x.paidAt))}</span>`:(x.sentAt?`<span class="istat due">Pendent de cobrar</span>`:"");
+function invActs(x){
   const B=(act,txt,cls="linkbtn",extra="")=>`<button type="button" class="${cls}" data-act="${act}" data-id="${x.id}"${extra}>${txt}</button>`;
   const acts = !x.sentAt
-      ? (x.docId?(x.mailAt?B("invUnsched","Cancel·lar"):B("invSend","Enviar")):"")+B("invDel","🗑","linkbtn del",` data-confirm="Esborrar?" aria-label="Esborrar la factura ${esc(x.invNo||"")}"`)
+      ? (x.docId?(x.mailAt?B("invUnsched","Cancel·lar"):B("invSend","Enviar")):"")+(x.mailAt?"":B("invMarkSent","Ja l'he enviada"))+B("invDel","🗑","linkbtn del",` data-confirm="Esborrar?" aria-label="Esborrar la factura ${esc(x.invNo||"")}"`)
     : !x.paidAt
       ? B("invPaid","✓ Cobrada","btn sm paidb")+(x.docId?B("invSend","Reenviar"):"")+B("invUnsent","↩︎ Desfer enviada")
       : B("invUnpaid","↩︎ Desfer cobrada")+(x.docId?B("invSend","Reenviar"):"");
+  return acts;
+}
+function invRow(x, arch){
+  const st= x.mailAt?`<span class="istat sch">🕒 Programada · ${esc(fmtDT(x.mailAt))}</span>`: x.mailErr?`<span class="istat err">⚠️ No s'ha pogut enviar</span>`: x.sentAt?`<span class="istat ok">✓ Enviada ${esc(fmtDT(x.sentAt))}${x.sentTo?" · "+esc(x.sentTo):""}</span>`:"";
+  const pay = x.paidAt?`<span class="istat paid">💶 Cobrada ${esc(fmtDate(x.paidAt))}</span>`:(x.sentAt?`<span class="istat due">Pendent de cobrar</span>`:"");
+  const acts=invActs(x);
   return `<li><div class="invr"><span><b>Fra ${esc(x.invNo||"")}</b> · ${esc(x.invKind||"")} <span class="muted small">${fmtDate(x.date)}</span>${st}${pay}</span><b class="num">${eur(x.amount)}</b></div><div class="iacts">${acts}</div></li>`;
 }
 function invPanel(p){
@@ -2335,7 +2340,7 @@ function checkData(){
     : `<div class="chkok"><span>✓</span><div><b>Cas tancat: tot quadra</b><p class="muted">He investigat els cobraments, les despeses, els contractes, les fiances, les factures i les hipoteques i no he trobat ni una pista.</p></div></div>`);
 }
 const chkAgain = () => { if(document.querySelector("#sheet")) checkData(); };
-const detAgain = () => { if(document.querySelector('#sheet [aria-label*="detecti"]')) checkData(); };
+const detAgain = () => { if(document.querySelector('#sheet [aria-label*="detecti"]')) return checkData(); const f=document.querySelector('#f-move[data-mid]'); if(f&&f.dataset.mid){ const m=S.moves.find(x=>x.id===f.dataset.mid); if(m) moveForm(m); } };
 // Llegeix les factures d'un mes amb Claude i explica d'on surt la diferència amb la renda.
 async function chkRead(ids){
   const ms=ids.split(",").map(id=>S.moves.find(m=>m.id===id)).filter(Boolean); if(!ms.length) return;
@@ -2925,10 +2930,15 @@ function moveForm(m={}, o={}){
   const fileBox = pendingFile ? `<div class="preview">${o.preview?`<img src="${o.preview}" alt="">`:`<div class="pdfph">PDF</div>`}<div class="small"><b>${esc(pendingFile.name||"Document")}</b><br><span class="muted">Es desarà amb el moviment</span></div></div>`
     : m.docId ? `<div class="preview">${String(m.docMime||"").startsWith("image/")?`<img src="/_blob/${esc(m.docId)}" alt="">`:`<div class="pdfph">PDF</div>`}<div class="small"><b>${esc(m.docName||"Document")}</b><br><button type="button" class="crumb" data-doc="${esc(m.docId)}" data-mime="${esc(m.docMime||"")}" data-name="${esc(m.docName||"")}">Obrir document</button></div></div>`
     : "";
-  openSheet(o.title || (m.id?"Editar moviment":o.ai?"Revisa i desa":"Nou moviment"), `<form class="form" id="f-move">
+  const invBox = m.id&&m.category===INV_CAT ? `<div class="invst"><div><b>Fra ${esc(m.invNo||"")}</b>${m.invKind?" · "+esc(m.invKind):""}
+      ${m.mailAt?`<span class="istat sch">🕒 Programada · ${esc(fmtDT(m.mailAt))}</span>`:m.sentAt?`<span class="istat ok">✓ Enviada ${esc(fmtDT(m.sentAt))}${m.sentTo?" · "+esc(m.sentTo):""}</span>`:`<span class="istat">Encara no l'has enviada</span>`}
+      ${m.paidAt?`<span class="istat paid">💶 Cobrada ${esc(fmtDate(m.paidAt))}</span>`:m.sentAt?`<span class="istat due">Pendent de cobrar</span>`:""}</div>
+      <div class="iacts">${invActs(m)}</div></div>` : "";
+  openSheet(o.title || (m.id?"Editar moviment":o.ai?"Revisa i desa":"Nou moviment"), `<form class="form" id="f-move" data-mid="${esc(m.id||"")}">
     ${o.note?`<div class="note ${o.warn?"warn":""}">${esc(o.note)}</div>`:""}
     ${fileBox}
     ${m.id&&passThru(m)?`<div class="note neutral">↔︎ Refacturada: no compta ni com a ingrés ni com a despesa.</div>`:""}
+    ${invBox}
     <div class="seg" role="radiogroup" aria-label="Tipus" ${o.only||(m.id&&passThru(m))?"hidden":""}>
       <label><input type="radio" name="type" value="despesa" ${type==="despesa"?"checked":""}>Despesa</label>
       <label><input type="radio" name="type" value="ingres" ${type==="ingres"?"checked":""}>Ingrés</label></div>
@@ -4126,7 +4136,7 @@ chkOk: async ids => { try{ for(const id of ids.split(",")) await db.doc("moves/"
   coMailFind: id => coMailFind(id),
   coMailSet: id => coMailSheet(id),
   coMailNo: async id => { try{ await db.doc("contracts/"+id).update({noMail:true}); closeSheet(); toast("D'acord, no t'ho recordaré més."); }catch{ toast("No s'ha pogut desar."); } },
-  invMarkSent: async id => { const now=new Date().toISOString(); const inDet=!!document.querySelector('#sheet [aria-label*="detecti"]'); try{ await db.doc("moves/"+id).update({sentAt:now, sentTo:"", mailAt:null}); if(inDet&&typeof chkAgain==="function") chkAgain(); else closeSheet(); toastUndo("Marcada com a enviada ✓", async()=>{ await db.doc("moves/"+id).update({sentAt:null}); chkAgain(); }); }catch{ toast("No s'ha pogut desar."); } },
+  invMarkSent: async id => { const now=new Date().toISOString(); const inDet=!!document.querySelector('#sheet [aria-label*="detecti"]'); try{ await db.doc("moves/"+id).update({sentAt:now, sentTo:"", mailAt:null}); if(inDet||document.querySelector('#f-move[data-mid]')) detAgain(); else closeSheet(); toastUndo("Marcada com a enviada ✓", async()=>{ await db.doc("moves/"+id).update({sentAt:null}); chkAgain(); }); }catch{ toast("No s'ha pogut desar."); } },
   invUnsched: async id => { try{ await db.doc("moves/"+id).update({mailAt:null}); toast("Enviament cancel·lat"); }catch{ toast("No s'ha pogut desar."); } },
   invSend: id => invSendMove(id),
   invDel: async id => { const x=S.moves.find(m=>m.id===id); if(!x) return; const p=propById(x.propId);
